@@ -104,7 +104,7 @@
   "I will mark his spot on the map so go to see him.": "我会在地图上标出他的位置，你去找他吧。",
   "The ^4d4dffMini map can be seen on the right top of the screen.": "^4d4dff小地图位于屏幕右上角。",
   "You can zoom in with +, zoom out with -. The waypoint from the NPC will be marked on it. ^000000": "按 + 放大，按 - 缩小。NPC 标记的导航点会显示在小地图上。^000000",
-  "Received a Quest from ^4d4dffCaptain Carocc.": "已接取 ^4d4dff船长卡罗克^000000 的任务。",
+  "Received a Quest from ^4d4dffCaptain Carocc.": "已接取 ^4d4dff船长卡罗克的任务。",
   "The quest content can be checked from the quest window.": "可以在任务窗口查看任务内容。",
   "Quest window can be opened by pressing ^4d4dffAlt + u^000000 keys together.": "同时按下 ^4d4dffAlt + U^000000 即可打开任务窗口。",
   "If you need more help with the map, press <NAVI>[Hun]<INFO>izlude,122,207</INFO></NAVI> here": "如果需要更多地图指引，请点击这里的 <NAVI>[亨]<INFO>izlude,122,207</INFO></NAVI>",
@@ -278,5 +278,11 @@
   "[": "[",
   "[Captain Carlock]": "[船长卡罗克]",
   "[Lu]": "[卢]",
-  "Cancel": "取消"
+  "Cancel": "取消",
+  "Wounded Swordsman": "受伤的剑士",
+  "Captain Carocc": "船长卡罗克",
+  "[Tip] While holding down the right mouse button, drag to rotate the screen.": "[提示] 按住鼠标右键拖动可旋转视角。",
+  "[Tip] You can leave through the bluish warp gate.": "[提示] 穿过蓝色传送门即可离开。",
+  "[Tip] Leave this area to continue.": "[提示] 离开这里，继续冒险。",
+  "[Tip] You can move to the desired point by clicking the ground with the left mouse button.": "[提示] 用鼠标左键点击地面即可移动。"
 }

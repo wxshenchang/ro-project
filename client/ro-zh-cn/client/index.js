@@ -1,3 +1,4 @@
+import { localizeLogin } from "./login.js";
 // Ragnarok Offline v1.8.8 (roBrowserLegacy) 简体中文界面翻译插件（客户端 API v1）
 import strings from './strings.js';
 
@@ -430,6 +431,8 @@ export default function initialize(parameters, api) {
         }
 
         states.set(host, state);
+        if (root.querySelector("#WinLogin")) localizeLogin(root);
+        if (/^Char(Create|Select)/i.test(name)) labelCharacterControls(root,state);
 
         // 按组件挂载观察器与字体样式，不观察全局文档
         attachRoot(root, state);
@@ -499,3 +502,26 @@ export default function initialize(parameters, api) {
     });
 }
 
+
+// 部分角色窗口使用图片按钮，保留原有元素、事件和键盘操作。
+function labelCharacterControls(root, state) {
+    const input = root.querySelector('#char_name');
+    if (input) {
+        input.placeholder = '角色名';
+        input.setAttribute('aria-label', '角色名');
+    }
+    for (const [key, label] of Object.entries({
+        ok:'进入', cancel:'取消', make:'创建', return:'返回', delete:'删除',
+        canceldelete:'取消删除', finaldelete:'确认删除'
+    })) {
+        for (const node of root.querySelectorAll('.btn.' + key)) {
+            node.setAttribute('aria-label', label);
+            node.title = label;
+            node.dataset.roLabel = label;
+        }
+    }
+    const style = document.createElement('style');
+    style.textContent = '[data-ro-label]::after{content:attr(data-ro-label);position:absolute;inset:0;display:grid;place-items:center;background:#245887;color:white;border-radius:4px;font:12px "Microsoft YaHei",sans-serif;pointer-events:none}';
+    root.append(style);
+    state.styles.add(style);
+}

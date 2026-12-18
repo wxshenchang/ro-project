@@ -18,3 +18,9 @@
 - 键为英文原文，值为简体中文；保留源文案里的占位符、协议标签、变量和着色码（例如 `^006400...^000000`）。
 - 对跨行脚本语句，按源脚本每个 `mes` 语句分别建键；客户端 UI 键按原 UI 显示文本记录。使用时应在具体调用点显式接入映射，并对未命中的字符串回退原文。
 - 同义术语统一采用：Mercenary＝佣兵、Pet＝宠物、Quest Window＝任务窗口、Prontera＝普隆德拉、Zeny＝赞尼。
+
+## 集成记录
+
+- 新手船与学院映射来自 rAthena 的 `npc/re/jobs/novice/academy.txt`，由客户端在渲染 NPC 对话和选项前替换。未命中时返回原文，不翻译玩家自由聊天。英文数据源来自 [Flux159/rathena](https://github.com/Flux159/rathena/tree/7bc80bf89d898763ff2e976810b342eb658897ab) 及 [Flux159/roBrowserLegacy](https://github.com/Flux159/roBrowserLegacy/tree/85e03aaa7f3391e1bb94a7ea94cb64abab948521)。
+- 数据 ID 与英文名称快照在 `localization/sources.json`，来自 Renewal 的 item_db、mob_db、skill_db 表。地图使用地图代码。客户端在显示名称时查表，不覆盖物品图标和属性。简中补丁按原始 Online.js 的 SHA-256 校验并生成 Brotli、gzip 与未压缩三个版本。
+- 上游 rAthena、roBrowserLegacy、Ragnarok Offline 的改编部分使用 GPL-3.0。原始许可文本保存在项目 LICENSE 文件中。本文档只描述当前选取的子集。

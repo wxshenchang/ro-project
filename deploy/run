@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+export RAGNAROK_OFFLINE_HOME="$PWD/runtime/world" XDG_CONFIG_HOME="$PWD/runtime/xdg"
+unset DISPLAY WAYLAND_DISPLAY RAGNAROKMAC_STATE
+mkdir -p runtime/logs
+python3 - <<'PY'
+import json,pathlib
+p=pathlib.Path("runtime/world")
+c=json.loads((p/"client.json").read_text())
+s=json.loads((p/"state/settings.json").read_text())
+if c.get("mode")!="host" or c.get("lan") is not False or s.get("hosting_scope")!="local" or s.get("open_registration") is not False or s.get("auto_update") is not False:
+    raise SystemExit("请先恢复本机托管、关闭注册和自动更新")
+PY
+exec >>runtime/logs/headless.log 2>&1
+exec "$(realpath runtime/bin/squashfs-root/ragnarokoffline)" --headless --admin-host 127.0.0.1 --admin-port 3339 --disable-gpu

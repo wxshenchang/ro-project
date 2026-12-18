@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export RAGNAROK_OFFLINE_HOME="$root/runtime/world"
+export RAGNAROKMAC_STATE="$RAGNAROK_OFFLINE_HOME/state"
+export NEBULA_HOME="$RAGNAROK_OFFLINE_HOME/nebula"
+cd "$RAGNAROK_OFFLINE_HOME/runtime"
+export PATH="$PWD/bin:$PATH" NEBULA_BIN="$PWD/bin/nebula" RAGNAROKMAC_DOCKER="$PWD/bin/docker-slim"
+exec bin/ragnarok-stack "$@"

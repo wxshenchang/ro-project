@@ -1,0 +1,11 @@
+{
+  "name": "ro-world",
+  "localIP": "127.0.0.1",
+  "localPort": 38612,
+  "remotePort": 38612,
+  "useEncryption": true,
+  "useCompression": false,
+  "enabled": false,
+  "domain": "ro.example.com",
+  "note": "仅在 VPS 已阻止外部直连 38612，且 Caddy 已启用独立认证后打开"
+}

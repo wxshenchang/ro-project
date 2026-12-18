@@ -1,0 +1,7 @@
+{
+  "name": "ro-zh-cn",
+  "version": "0.1.0",
+  "author": "RO Project",
+  "description": "简体中文界面、新手指引和中文字体适配",
+  "requires": {"app": ">=1.8.8", "era": "renewal"}
+}

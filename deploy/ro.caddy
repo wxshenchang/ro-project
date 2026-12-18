@@ -1,0 +1,12 @@
+ro.example.com {
+    basic_auth {
+        import /etc/caddy/ro-users
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+    }
+    reverse_proxy 127.0.0.1:38612 {
+        header_up -Authorization
+    }
+}

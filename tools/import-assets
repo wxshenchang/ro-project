@@ -1,0 +1,28 @@
+#!/bin/bash
+# Preflight before taking the local server offline. Never copies the game archives.
+set -euo pipefail
+umask 077
+root="$(cd "$(dirname "$0")/.." && pwd)"
+source_dir="$(realpath "${1:-$root/runtime/assets}")"
+cd "$root"
+node tools/check-assets.cjs "$source_dir"
+opts=(--data-dir "$root/runtime/world" --assets-dir "$source_dir")
+python3 server/configure.py "${opts[@]}"
+if [[ "${2:-}" != "--apply" ]]; then exit 0; fi
+python3 tools/build_client.py
+sudo -n systemctl stop ro-world.service
+snapshot="$(mktemp -d "$root/runtime/restore-config.XXXXXX")"
+cp runtime/world/{client.json,state/settings.json} "$snapshot/"
+rollback() {
+    sudo -n systemctl stop ro-world.service || return 1
+    cp "$snapshot/client.json" runtime/world/
+    cp "$snapshot/settings.json" runtime/world/state/
+    sudo -n systemctl start ro-world.service
+}
+trap rollback ERR
+python3 server/configure.py "${opts[@]}" --apply
+python3 tools/build_client.py --install
+./tools/stack mod-enable ro-zh-cn
+sudo -n systemctl start ro-world.service
+curl -fsS --noproxy '*' http://127.0.0.1:3338/api/health
+trap - ERR

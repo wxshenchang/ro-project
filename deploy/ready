@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Let the packaged app finish preparing its runtime before starting a server-only world.
+for _ in {1..90}; do
+    # A protected settings page must respond 401 without an owner token.
+    code=$(curl --noproxy '*' --max-time 2 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3339/settings || true)
+    if [[ -s runtime/world/state/headless-admin.url && "$code" == 401 ]]; then
+        mode=$(python3 -c 'import json,os; p=json.load(open("runtime/world/client.json")).get("data_grf"); print("client" if p and os.path.isfile(p) else "backend")')
+        if [[ "$mode" == backend ]]; then
+            echo "No game archive configured. Starting the local database and rAthena only."
+            ./tools/stack up --ram 4096
+        else
+            for _ in {1..360}; do
+                if curl --noproxy '*' -fsS --max-time 2 -o /dev/null http://127.0.0.1:3338/api/health 2>/dev/null; then
+                    exit 0
+                fi
+                sleep 2
+            done
+            exit 1
+        fi
+        exit 0
+    fi
+    sleep 1
+done
+exit 1

@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export TMPDIR="$PWD/runtime/scratch" REMOTECLIENT_BIN="$PWD/runtime/world/runtime/bin/robrowser-remoteclient" STACK_BIN="$PWD/runtime/world/runtime/bin/ragnarok-stack"
+python3 -m unittest discover -s tests -v
+python3 tools/build_client.py
+python3 tools/check_translations.py
+node --test upstream/app/tests/{assets.integration,asset-server.integration,population-conf,settings-store}.test.cjs
+node tests/browser.cjs
+node tests/live.cjs

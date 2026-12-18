@@ -1,0 +1,23 @@
+[Unit]
+Description=RO Renewal local world and headless settings
+After=network.target
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=ro
+SupplementaryGroups=kvm
+WorkingDirectory=/srv/ro-project
+ExecStart="/srv/ro-project/deploy/run"
+ExecStartPost="/srv/ro-project/deploy/ready"
+UMask=0077
+KillMode=mixed
+TimeoutStartSec=1000
+TimeoutStopSec=240
+Restart=on-failure
+RestartSec=20
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

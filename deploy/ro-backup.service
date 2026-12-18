@@ -1,0 +1,13 @@
+[Unit]
+Description=Backup and verify RO Renewal world
+After=ro-world.service
+Requisite=ro-world.service
+
+[Service]
+Type=oneshot
+User=ro
+SupplementaryGroups=kvm
+WorkingDirectory=/srv/ro-project
+ExecStart=/usr/bin/python3 tools/backup.py
+UMask=0077
+TimeoutStartSec=15min

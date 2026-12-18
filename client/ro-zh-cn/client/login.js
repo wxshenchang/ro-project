@@ -116,7 +116,7 @@ export function localizeLogin(root) {
 
   const exit = root.querySelector('#btn_exit, .btn.exit');
   if (exit) {
-    exit.textContent = '退出';
+    exit.textContent = "×";
     exit.title = '退出';
     exit.setAttribute('aria-label', '退出');
   }

@@ -1,0 +1,114 @@
+"""Build a pinned, reproducible roBrowser UI overlay. Does not alter source GRFs."""
+import argparse, gzip, hashlib, json, os, re, shutil, subprocess, tempfile
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+WORLD = ROOT/'runtime/world'
+BUNDLE = Path('vendor/roBrowserLegacy/dist/Web/Online.js')
+SHA = '794afb2cbe9230a49f0f4af08174f5d4a30e483b15e299eb445b5ffc12fcfb58'
+LOC = ROOT/'localization'
+
+def read(p):
+    def unique(items):
+        d=dict(items)
+        if len(items)!=len(d): raise ValueError(f'重复键 {p}')
+        return d
+    return json.loads(p.read_text(), object_pairs_hook=unique)
+
+def catalogs():
+    data = {}
+    code = re.compile(r'\^[0-9a-fA-F]{6}|<INFO>.*?</INFO>|</?NAVI>|\{character_name\}|%[ds]')
+    for group in ('ui','npc'):
+        d={}
+        for file in sorted((LOC/group).glob('*.json')):
+            for k,v in read(file).items():
+                if not v.strip() or not k.strip() or code.findall(k)!=code.findall(v):
+                    raise ValueError(f'译文丢失标记 {file} {k}')
+                if k in d and d[k]!=v: raise ValueError(f'译文冲突 {k}')
+                d[k]=v
+        data[group]=d
+    for key,source in read(LOC/'sources.json').items():
+        rows=read(LOC/key/'zh-CN.json')
+        if set(source)!=set(rows) or not all(isinstance(v,str) and v.strip() for v in rows.values()):
+            raise ValueError(f'ID 不匹配或空译文 {key}')
+        data[key]=rows
+    return data
+
+def patch(source,data):
+    if hashlib.sha256(source).hexdigest()!=SHA:
+        raise ValueError('客户端与 v1.8.8 锁定版本不符，拒绝套用补丁')
+    text=source.decode()
+    # Translate at display boundaries, before NPC markup is rendered and after
+    # decoding. Keep resources, protocol bytes, menu order and item stats intact.
+    replacements={
+        'fpslimit:-1,performanceMode:':'fpslimit:60,performanceMode:',
+        'identifiedDisplayName:displayText(el),':'identifiedDisplayName:roZH.items[a]??displayText(el),',
+        'SkillName:userStringDecoder.decode(tl,userCharpage),':'SkillName:roZH.skills[a]??userStringDecoder.decode(tl,userCharpage),',
+        'static getSkillName(a){return ':'static getSkillName(a){if(roZH.skills[a])return roZH.skills[a];return ',
+        'static getMonsterName(a){return ':'static getMonsterName(a){if(roZH.monsters[a])return roZH.monsters[a];return ',
+        'static getMapName(a,Ge){':'static getMapName(a,Ge){const cn=roZH.maps[String(a).split(".")[0]];if(typeof cn==="string")return cn;',
+        'function onGlobalAnnounce(a){':'function onGlobalAnnounce(a){a.msg=roNPC(a.msg);',
+        'function onEntityTalkColor(a){':'function onEntityTalkColor(a){a.msg=roNPC(a.msg);',
+        'function onEntityIdentity(a){const Ge=EntityManager.get(a.AID);if(Ge){':
+        'function onEntityIdentity(a){const Ge=EntityManager.get(a.AID);if(Ge){if(Ge.objecttype===Ge.constructor.TYPE_MOB)a.CName=roZH.monsters[Ge.job]??a.CName;',
+        'NpcBox_default.setText(a.msg,a.NAID)':'NpcBox_default.setText(roNPC(a.msg),a.NAID)',
+        'NpcMenu_default.setMenu(a.msg,a.NAID)':'NpcMenu_default.setMenu(a.msg.split(":").map(roNPC).join(":"),a.NAID)',
+        'return MsgStringTable[a]}static getMessageEmotionCSV':'return roLabel(MsgStringTable[a])}static getMessageEmotionCSV',
+    }
+    for old,new in replacements.items():
+        if text.count(old)!=1: raise ValueError('补丁锚点变化 '+old)
+        text=text.replace(old,new,1)
+    return ('const roZH='+json.dumps(data,ensure_ascii=False,separators=(',',':'))+';\n'
+            +(ROOT/'client/display.js').read_text()+'\n'+text).encode()
+
+def atomic(path,body):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as tmp:
+        try:
+            tmp.write(body)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(tmp.name,path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+def swap_directory(source,dest):
+    # Replace only the generated directory. Never merge old, unreferenced files.
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+        stage,old=Path(temp)/'new',Path(temp)/'previous'
+        shutil.copytree(source,stage)
+        if dest.exists(): dest.rename(old)
+        try: stage.rename(dest)
+        except BaseException:
+            if old.exists(): old.rename(dest)
+            raise
+
+def build(install=False):
+    data=catalogs()
+    original=ROOT/'runtime/bin/squashfs-root/resources/payload'/BUNDLE
+    bundle=patch(original.read_bytes(),data)
+    dest=ROOT/'runtime/build/ro-zh-cn'
+    swap_directory(ROOT/'client/ro-zh-cn',dest)
+    atomic(dest/'client/strings.js',('export default '+json.dumps(data['ui'],ensure_ascii=False)+';\n').encode())
+    stack=ROOT/'tools/stack'
+    subprocess.run([stack,'mod-check',dest],check=True)
+    subprocess.run(['node','--input-type=module','--check','-'],input=bundle,check=True)
+    if install:
+        path=WORLD/'runtime'/BUNDLE
+        if not path.is_file(): raise ValueError('尚未初始化运行时')
+        brotli=subprocess.run(['node','-e',"""const z=require('node:zlib');process.stdout.write(z.brotliCompressSync(require('node:fs').readFileSync(0),{params:{[z.constants.BROTLI_PARAM_QUALITY]:5}}))"""],input=bundle,stdout=subprocess.PIPE,check=True).stdout
+        changes=[(Path(str(path)+suffix),body) for suffix,body in
+                 [('.br',brotli),('.gz',gzip.compress(bundle,mtime=0)),('',bundle)]]
+        previous=[(p,p.read_bytes()) for p,_ in changes]
+        try:
+            for target,body in changes: atomic(target,body)
+            swap_directory(dest,WORLD/'state/mods/ro-zh-cn')
+        except BaseException:
+            for target,body in previous: atomic(target,body)
+            raise
+    print('简中词表', {k:len(v) for k,v in data.items()},'已安装' if install else '已校验')
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('--install',action='store_true')
+    build(p.parse_args().install)
