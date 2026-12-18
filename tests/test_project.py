@@ -75,5 +75,10 @@ assert.equal(roZH.nameplates['Hugel Guide Granny'],'毁葛向导婆婆');
 assert.equal(roNPC('[Spectator]'),'[观众]');
 assert.equal(roNPC('s'),'s');
 assert.equal(roZH.nameplates['Pet Enthusiast'],'宠物爱好者');
+// 第五批全量地图、技能与魔物名称回归
+assert.equal(roZH.maps['hugel'],'田园小镇毁葛');
+assert.equal(roZH.maps['xmas'],'雪之村姜饼城');
+assert.equal(roZH.skills['526'],'投掷赞尼');
+assert.equal(roZH.monsters['1039'],'巴风特');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
