@@ -1,0 +1,17 @@
+/runtime/
+/upstream/
+/.worktrees/
+.env*
+!.env.example
+*.grf
+*.GRF
+*.rar
+*.zip
+*.AppImage
+*.sql
+*.pem
+*.key
+*.log
+__pycache__/
+node_modules/
+*.pyc
