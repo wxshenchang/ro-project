@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib import error, request
 
-from tools.register_server import RegistrationService, make_handler
+from tools.register_server import RegistrationService, build_insert_sql, hash_password, make_handler
 
 
 class FakeStack:
@@ -62,8 +62,8 @@ class RegisterServerTests(unittest.TestCase):
         for bad_name in ('abc', 'bad name', 'hero_M', 'hero_f', 'ragnarok', 'Admin'):
             code, _ = svc.register('10.0.0.2', {'username': bad_name, 'password': 'password1', 'confirmation': 'password1', 'invite_code': 'ro-2026'})
             self.assertEqual(code, 400, bad_name)
-        # Invalid passwords
-        for pw, conf in (('12345', '12345'), (' pass123', ' pass123'), ('pass123', 'pass456')):
+        # Invalid passwords (too short, too long, leading space, mismatch, same as username)
+        for pw, conf in (('1234567', '1234567'), ('a' * 24, 'a' * 24), (' pass1234', ' pass1234'), ('pass1234', 'pass5678'), ('ALICE01', 'ALICE01')):
             code, _ = svc.register('10.0.0.2', {'username': 'alice01', 'password': pw, 'confirmation': conf, 'invite_code': 'ro-2026'})
             self.assertEqual(code, 400)
         # Duplicate (case-insensitive)
@@ -125,3 +125,15 @@ class RegisterServerTests(unittest.TestCase):
         with self.assertRaises(error.HTTPError) as ctx:
             request.urlopen(base + '/admin')
         self.assertEqual(ctx.exception.code, 404)
+
+    def test_password_hash_and_sql_format(self):
+        hashed = hash_password('TestPass123', salt=b'\x01' * 16, iterations=1000)
+        self.assertTrue(hashed.startswith('$pbkdf2-sha256$1000$'))
+        parts = hashed.split('$')
+        self.assertEqual(len(parts), 5)
+        self.assertNotIn('=', parts[3])
+        self.assertNotIn('=', parts[4])
+        sql = build_insert_sql('alice_01', hashed)
+        self.assertIn("group_id,birthdate", sql)
+        self.assertIn("0,'2000-01-01'", sql)
+        self.assertNotIn('alice_01', sql)  # hex-encoded, no raw SQL literal

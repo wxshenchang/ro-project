@@ -11,7 +11,9 @@ admin port 3339 or database port 3306, and never stores secrets in Git.
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import deque
+import hashlib
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
@@ -19,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import threading
 import time
@@ -163,11 +166,11 @@ REGISTER_HTML = """<!doctype html>
       </div>
       <div class="field">
         <label for="password">登录密码</label>
-        <input id="password" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="请输入 6-32 位密码">
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="23" required placeholder="请输入 8-23 位字母、数字或符号">
       </div>
       <div class="field">
         <label for="confirm">确认密码</label>
-        <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="请再次输入密码">
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="23" required placeholder="请再次输入密码">
       </div>
       <div class="field">
         <label for="invite">邀请码</label>
@@ -211,8 +214,12 @@ REGISTER_HTML = """<!doctype html>
         show('err', '账号需为 4-23 位字母、数字、下划线或连字符，且不能以 _M / _F 结尾。');
         return;
       }
-      if (password.length < 6 || password.length > 32) {
-        show('err', '密码长度需为 6-32 位。');
+      if (password.length < 8 || password.length > 23) {
+        show('err', '密码长度需为 8-23 位。');
+        return;
+      }
+      if (password.toLowerCase() === username.toLowerCase()) {
+        show('err', '密码不能与账号名相同。');
         return;
       }
       if (password !== confirm) {
@@ -253,17 +260,82 @@ REGISTER_HTML = """<!doctype html>
 """
 
 
-def default_stack_runner(action: str, **payload) -> dict:
-    reply = subprocess.run(
-        [str(ROOT / 'tools/stack'), 'accounts'],
-        input=json.dumps({'action': action, 'era': 'renewal', **payload}),
-        text=True,
-        capture_output=True,
-        timeout=15,
+PBKDF2_ITERATIONS = 200_000
+DEFAULT_BIRTHDATE = '2000-01-01'
+
+
+def hash_password(plain: str, salt: bytes | None = None, iterations: int = PBKDF2_ITERATIONS) -> str:
+    """Match upstream stack/src/password.rs and rAthena password.cpp byte for byte."""
+    raw_salt = secrets.token_bytes(16) if salt is None else salt
+    digest = hashlib.pbkdf2_hmac('sha256', plain.encode('utf-8'), raw_salt, iterations, dklen=32)
+    b64_salt = base64.b64encode(raw_salt).decode('ascii').rstrip('=')
+    b64_hash = base64.b64encode(digest).decode('ascii').rstrip('=')
+    return f'$pbkdf2-sha256${iterations}${b64_salt}${b64_hash}'
+
+
+def sql_hex(value: str) -> str:
+    return '0x' + value.encode('utf-8').hex()
+
+
+def build_insert_sql(username: str, password_hash: str) -> str:
+    u_hex = sql_hex(username)
+    p_hex = sql_hex(password_hash)
+    return (
+        f"LOCK TABLES login WRITE, login AS existing READ; "
+        f"INSERT INTO login (userid,user_pass,pass_flags,sex,email,group_id,birthdate) "
+        f"SELECT {u_hex},{p_hex},0,'M','a@a.com',0,'{DEFAULT_BIRTHDATE}' "
+        f"FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM login AS existing WHERE userid={u_hex}); "
+        f"SELECT ROW_COUNT(); UNLOCK TABLES;"
     )
-    if reply.returncode != 0:
-        raise RuntimeError('stack accounts failed')
-    return json.loads(reply.stdout) if reply.stdout.strip() else {}
+
+
+def default_stack_runner(action: str, **payload) -> dict:
+    if action == 'list':
+        reply = subprocess.run(
+            [str(ROOT / 'tools/stack'), 'accounts'],
+            input=json.dumps({'action': 'list', 'era': 'renewal'}),
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+        if reply.returncode != 0:
+            raise RuntimeError('stack accounts list failed')
+        return json.loads(reply.stdout) if reply.stdout.strip() else {}
+
+    if action == 'create':
+        # Insert a brand-new group_id=0 row directly via private MariaDB socket
+        # so registration completes in ~0.1s without stopping live game servers.
+        world_runtime = ROOT / 'runtime/world/runtime'
+        docker_bin = world_runtime / 'bin/docker-slim'
+        env = {
+            **os.environ,
+            'RAGNAROK_OFFLINE_HOME': str(ROOT / 'runtime/world'),
+            'RAGNAROKMAC_STATE': str(ROOT / 'runtime/world/state'),
+            'NEBULA_HOME': str(ROOT / 'runtime/world/nebula'),
+            'PATH': f"{world_runtime / 'bin'}:{os.environ.get('PATH', '')}",
+        }
+        sql = build_insert_sql(payload['username'], hash_password(payload['password']))
+        reply = subprocess.run(
+            [
+                str(docker_bin), 'exec', '-i', 'ragnarok-db', 'mariadb',
+                '--defaults-extra-file=/run/ragnarok-private/database.cnf',
+                '--protocol=TCP', '-h127.0.0.1', '--batch', '--raw',
+                '--skip-column-names', 'ragnarok',
+            ],
+            input=sql,
+            text=True,
+            capture_output=True,
+            cwd=str(world_runtime),
+            env=env,
+            timeout=15,
+        )
+        if reply.returncode != 0:
+            raise RuntimeError('db insert failed')
+        if reply.stdout.strip() != '1':
+            raise FileExistsError('account already exists')
+        return {'ok': True}
+
+    raise ValueError(f'unsupported action: {action}')
 
 
 class RateLimiter:
@@ -356,11 +428,14 @@ class RegistrationService:
         if (
             not isinstance(password, str)
             or not isinstance(confirmation, str)
-            or not (6 <= len(password) <= 32)
+            or not (8 <= len(password) <= 23)
             or password != password.strip()
-            or any(ord(ch) < 32 or ord(ch) == 127 for ch in password)
+            or not all(0x20 <= ord(ch) <= 0x7E for ch in password)
         ):
-            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '密码需为 6-32 位可见字符，且首尾不能包含空格。'}
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '密码需为 8-23 位可见 ASCII 字符，且首尾不能包含空格。'}
+
+        if password.lower() == username.lower():
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '密码不能与账号名相同。'}
 
         if password != confirmation:
             return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '两次输入的密码不一致。'}
@@ -387,6 +462,8 @@ class RegistrationService:
                     password=password,
                     confirmation=confirmation,
                 )
+            except FileExistsError:
+                return HTTPStatus.CONFLICT, {'ok': False, 'error': '该账号已存在，请更换其他账号名。'}
             except Exception:
                 return HTTPStatus.INTERNAL_SERVER_ERROR, {'ok': False, 'error': '创建账号失败，请稍后重试。'}
 
@@ -399,6 +476,7 @@ class RegistrationService:
 def make_handler(service: RegistrationService):
     class Handler(BaseHTTPRequestHandler):
         server_version = 'RO-Register/1.0'
+        protocol_version = 'HTTP/1.1'
 
         def log_message(self, fmt, *args):
             # Never log request bodies or secrets; emit minimal access log only.
@@ -430,8 +508,11 @@ def make_handler(service: RegistrationService):
 
         def _send_json(self, status: int, payload: dict):
             raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-            self._send_headers(status, 'application/json; charset=utf-8', len(raw))
-            self.wfile.write(raw)
+            try:
+                self._send_headers(status, 'application/json; charset=utf-8', len(raw))
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def do_GET(self):
             path = urlsplit(self.path).path
