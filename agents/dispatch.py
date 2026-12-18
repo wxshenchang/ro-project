@@ -55,8 +55,7 @@ def run(role, worker, prompt, model=None):
             cmd = ['agy', '--model', model, '--mode', 'plan', '--output-format', 'json',
                    '--print-timeout', '420s', '--disable-slash-commands', '-p', prompt]
         else:
-            cmd = ['codex', 'exec', '--model', model, '--sandbox', 'read-only',
-                   '--disable', 'multi_agent', '-']
+            cmd = ['codex', 'exec', '--model', model, '--sandbox', 'read-only', '-']
         record = {'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   'role': role, 'platform': platform, 'requested_model': model, 'status': 'failed'}
         try:
