@@ -4,8 +4,7 @@ from tools.build_client import catalogs, patch, ROOT
 
 class Checks(unittest.TestCase):
     def test_policy(self):
-        allowed={'gpt-6.3-astra','gpt-6-luna','gemini-4-neon-high','gemini-4-neon-xhigh',
-                 'gemini-4-hydrogen-high','gemini-4-hydrogen-medium'}
+        allowed={'gpt-6.3-astra','gpt-6-luna','gemini-4-neon','gemini-4-hydrogen'}
         self.assertEqual(set(sum(POLICY['models'].values(),[])),allowed)
         for role, (_, *models) in POLICY['roles'].items():
             for model in models:

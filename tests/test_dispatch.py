@@ -35,7 +35,8 @@ class ManualDispatch(unittest.TestCase):
                 json.dumps({'status':'SUCCESS','response':'ok'}))
         with patch.object(subprocess, 'run', side_effect=reply) as run:
             for role, worker in zip(('04','01','02','08'), ('agy','agy','codex','codex')):
-                self.assertEqual(dispatch.run(role, worker, 'test'), 'ok')
+                model = {'04':'gemini-4-hydrogen-low','01':'gemini-4-neon-medium'}.get(role)
+                self.assertEqual(dispatch.run(role, worker, 'test', model), 'ok')
             self.assertEqual([call.args[0][0] for call in run.call_args_list],
                              ['agy','agy','codex','codex'])
         self.assertEqual(state.read_text(), 'obsolete')
@@ -53,8 +54,22 @@ class ManualDispatch(unittest.TestCase):
                 dispatch.run('08','agy',' ')
             run.assert_not_called()
             with self.assertRaises(FileNotFoundError):
-                dispatch.run('08','agy','test')
+                dispatch.run('08','agy','test','gemini-4-hydrogen-low')
         self.assertFalse((self.logs / 'rotation.json').exists())
+
+    def test_agy_effort_is_user_selected(self):
+        with patch.object(subprocess, 'run') as cli:
+            for model in (None, 'gemini-4-neon', 'auto', 'gemini-4-carbon-low'):
+                with self.assertRaises(ValueError):
+                    dispatch.run('00','agy','test',model)
+            cli.assert_not_called()
+            cli.return_value.stdout = '{"status":"SUCCESS","response":"ok"}'
+            for effort in ('low','medium','high','xhigh'):
+                model = 'gemini-4-neon-' + effort
+                dispatch.run('00','agy','test',model)
+                cmd = cli.call_args.args[0]
+                self.assertEqual(cmd[cmd.index('--model')+1],model)
+                self.assertNotIn('--effort',cmd)
 
     def test_limit_and_timeout_never_switch(self):
         errors = [subprocess.CalledProcessError(1, 'codex', stderr='usage limit'),
@@ -78,5 +93,5 @@ class ManualDispatch(unittest.TestCase):
             finally:
                 active.release()
         with patch.object(subprocess,'run',side_effect=cli), ThreadPoolExecutor(4) as pool:
-            list(pool.map(lambda r:dispatch.run(r,'agy','test'),('01','03','04','06')))
+            list(pool.map(lambda r:dispatch.run(r,'agy','test',dispatch.select(r,'agy')+'-low'),('01','03','04','06')))
         self.assertEqual(order,['agy']*4)

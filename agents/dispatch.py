@@ -3,6 +3,7 @@ import argparse
 import datetime
 import fcntl
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -23,6 +24,10 @@ def select(role, platform, model=None):
     if role not in POLICY['roles']:
         raise ValueError('未知岗位')
     assigned, = [m for m in POLICY['roles'][role][1:] if route(role, m) == platform]
+    if platform == 'agy' and model is not None:
+        if not re.fullmatch(re.escape(assigned) + r'-[a-z0-9]+', model):
+            raise ValueError(f'请从 agy models 手动选择 {assigned} 系列的完整型号')
+        return model
     if model is not None and model != assigned:
         raise ValueError(f'该岗位仅允许 {WORKERS[platform]} 使用 {assigned}')
     return assigned
@@ -32,6 +37,8 @@ def run(role, worker, prompt, model=None):
     if worker not in WORKERS.values():
         raise ValueError('请手动指定 codex 或 agy')
     platform = next(key for key, name in WORKERS.items() if name == worker)
+    if worker == 'agy' and not model:
+        raise ValueError('请提供手动选择的 AGY 完整型号，项目不预设思考强度')
     model = select(role, platform, model)
     if not prompt.strip():
         raise ValueError('任务内容不能为空')
@@ -79,7 +86,7 @@ def run(role, worker, prompt, model=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('role', nargs='?')
-    parser.add_argument('model', nargs='?', help='可选，核对岗位型号')
+    parser.add_argument('model', nargs='?', help='AGY 由用户指定完整型号，Codex 可省略')
     parser.add_argument('--platform', choices=list(WORKERS.values()), help='手动选择平台')
     parser.add_argument('--status', action='store_true', help='查看配置，不调用模型')
     args = parser.parse_args()
@@ -89,6 +96,8 @@ if __name__ == '__main__':
             for platform, worker in WORKERS.items():
                 if not args.platform or args.platform == worker:
                     print(worker, select(args.role, platform, args.model) if args.role else '')
+        elif args.platform == 'agy' and not args.model:
+            parser.error('请从 agy models 手动选择完整型号')
         elif args.role and args.platform:
             print(run(args.role, args.platform, sys.stdin.read(), args.model))
         else:
