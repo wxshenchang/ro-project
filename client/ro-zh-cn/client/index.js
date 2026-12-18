@@ -1,0 +1,501 @@
+// Ragnarok Offline v1.8.8 (roBrowserLegacy) 简体中文界面翻译插件（客户端 API v1）
+import strings from './strings.js';
+
+const hasOwn = Object.prototype.hasOwnProperty;
+
+const FONT_STYLE_ATTR = 'data-ro-zh-font-style';
+const FONT_SCOPE_ATTR = 'data-ro-zh-font-scope';
+// 保留拉丁界面字体，补充主流系统简体中文字体回退栈
+const ZH_FONT_STACK = 'Tahoma, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif';
+
+// 绝不翻译的非文本展示标签
+const SKIP_ALL_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+// 含用户输入内容的可编辑表单标签
+const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA']);
+// 以 value 作为按钮标签的非输入型 <input>
+const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset']);
+// 聊天窗口内允许翻译提示/占位符属性的交互控件
+const CONTROL_TAGS = new Set(['BUTTON', 'INPUT', 'SELECT', 'LABEL']);
+
+// 需要翻译的提示、占位符与无障碍标签属性
+const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label', 'alt', 'data-tooltip', 'data-title'];
+const OBSERVED_ATTRS = [...TRANSLATABLE_ATTRS, 'value'];
+const OBSERVER_OPTIONS = {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: OBSERVED_ATTRS,
+};
+
+// 聊天类窗口：保留聊天记录与用户输入，仅注入中文字体并翻译控件提示属性
+const CHAT_COMPONENT_RE = /^(?:ChatBox|ChatRoom|WhisperBox)(?:V\d+|\d+)?$/i;
+// 玩家自定义文本窗口（如聊天室/露天招牌）：仅注入字体，不翻译文本
+const PLAYER_TEXT_COMPONENT_RE = /^(?:EntityRoom|EntityName)(?:V\d+|\d+)?$/i;
+// 包含角色名或玩家名字段的窗口前缀
+const PLAYER_NAME_COMPONENT_RE = /^(?:BasicInfo|CharSelect|Party|Friend|Guild|Trade|ChatRoom|Whisper|Vending|BuyingStore|Mail|Rodex|Entity)/i;
+
+// 显式禁译、聊天区域与玩家名选择器
+const NO_TRANSLATE_SELECTOR = '[translate="no"], .notranslate, [data-no-translate]';
+const CHAT_AREA_SELECTOR = '[role="log"], [data-chat], [data-chat-message], .chat-log, .chat-message, .chat-messages, .chat-content, .chat_content, .chat-history';
+const CHAT_COMPONENT_CONTENT_SELECTOR = '.content, .messages, .message-list, .members, .chat';
+const PLAYER_NAME_SELECTOR = '[data-player-name], [data-char-name], [data-character-name], [data-player], [data-username], .player-name, .player_name, .playername, .char-name, .char_name, .charname, .character-name, .character_name, .username, .user-name, .user_name, .nickname, .guild-name, .party-name, .member-name, .friend-name, .sender-name, .recipient-name';
+const PLAYER_NAME_LOCAL_SELECTOR = '.name, .member, .members, .master, .leader, .owner, .sender, .receiver, .player, .shopname, .shop_name, .notice';
+
+// 记录已写入的译文，防止重复翻译或循环触发监听
+const lastTextMap = new WeakMap();
+const lastAttrMap = new WeakMap();
+
+function lookup(key) {
+    if (!strings || typeof strings !== 'object' || !hasOwn.call(strings, key)) {
+        return null;
+    }
+    const value = strings[key];
+    return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/**
+ * 纯函数：精确翻译字符串并保留首尾空白，未命中时原样返回。
+ * @param {string} text
+ * @returns {string}
+ */
+export function translate(text) {
+    if (typeof text !== 'string' || !text.trim()) return text;
+
+    const exact = lookup(text);
+    if (exact !== null) return exact;
+
+    const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+    if (!match || !match[2]) return text;
+
+    const translated = lookup(match[2]);
+    return translated !== null ? `${match[1]}${translated}${match[3]}` : text;
+}
+
+function isShadowRoot(node) {
+    return Boolean(node && node.nodeType === 11 && 'host' in node);
+}
+
+function getTag(el) {
+    return el?.tagName ? el.tagName.toUpperCase() : '';
+}
+
+function matches(el, selector) {
+    return Boolean(el && el.nodeType === 1 && typeof el.matches === 'function' && el.matches(selector));
+}
+
+function isButtonInput(el) {
+    return getTag(el) === 'INPUT' && BUTTON_INPUT_TYPES.has((el.getAttribute('type') || 'text').toLowerCase());
+}
+
+function isContentEditableEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.isContentEditable) return true;
+    const attr = el.getAttribute?.('contenteditable');
+    return attr !== null && attr !== undefined && attr.toLowerCase() !== 'false';
+}
+
+function isEditableEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = getTag(el);
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') return !isButtonInput(el);
+    return isContentEditableEl(el);
+}
+
+function isNoTranslateEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const attr = el.getAttribute?.('translate');
+    if (attr && attr.toLowerCase() === 'no') return true;
+    return matches(el, NO_TRANSLATE_SELECTOR);
+}
+
+function isPlayerNameEl(el, state) {
+    if (!el || el.nodeType !== 1) return false;
+    if (matches(el, PLAYER_NAME_SELECTOR)) return true;
+    return state.hasPlayerNames && matches(el, PLAYER_NAME_LOCAL_SELECTOR);
+}
+
+function isChatAreaEl(el, state) {
+    if (!el || el.nodeType !== 1) return false;
+    if (matches(el, CHAT_AREA_SELECTOR)) return true;
+    return state.isChat && matches(el, CHAT_COMPONENT_CONTENT_SELECTOR);
+}
+
+// 向上查找祖先元素，支持穿透嵌套 Shadow DOM，但不越过当前组件边界
+function getParentEl(node, state) {
+    if (!node || node === state.host) return null;
+    const parent = node.parentNode;
+    if (!parent) return null;
+    if (parent.nodeType === 1) return parent;
+    if (isShadowRoot(parent) && parent.host && parent.host.nodeType === 1) {
+        return parent === state.root ? (state.host.nodeType === 1 ? state.host : null) : parent.host;
+    }
+    return null;
+}
+
+function shouldSkipTextNode(textNode, state) {
+    if (state.isChat || state.isPlayerText) return true;
+
+    for (let cur = getParentEl(textNode, state); cur; cur = getParentEl(cur, state)) {
+        if (SKIP_ALL_TAGS.has(getTag(cur))) return true;
+        if (isEditableEl(cur)) return true;
+        if (state.composingTargets.size > 0 && state.composingTargets.has(cur)) return true;
+        if (isNoTranslateEl(cur) || isChatAreaEl(cur, state) || isPlayerNameEl(cur, state)) return true;
+    }
+    return false;
+}
+
+function canTranslateElementAttrs(el, state) {
+    if (!el || el.nodeType !== 1 || state.isPlayerText) return 'skip';
+    const tag = getTag(el);
+    if (SKIP_ALL_TAGS.has(tag)) return 'skip';
+    if (state.isChat && !CONTROL_TAGS.has(tag)) return 'skip';
+
+    const selfIsEditableControl = EDITABLE_TAGS.has(tag);
+    let composing = false;
+
+    for (let cur = el; cur; cur = getParentEl(cur, state)) {
+        if (SKIP_ALL_TAGS.has(getTag(cur))) return 'skip';
+        if (isNoTranslateEl(cur) || isChatAreaEl(cur, state)) return 'skip';
+        if (isPlayerNameEl(cur, state) && !(cur === el && selfIsEditableControl)) {
+            return 'skip';
+        }
+        if (state.composingTargets.size > 0 && state.composingTargets.has(cur)) {
+            composing = true;
+        }
+    }
+
+    return composing ? 'defer' : 'allow';
+}
+
+function translateTextNode(node, state) {
+    if (!node || node.nodeType !== 3) return;
+    const current = node.nodeValue;
+    if (!current || !current.trim()) return;
+    if (lastTextMap.get(node) === current) return;
+    if (shouldSkipTextNode(node, state)) return;
+
+    const next = translate(current);
+    if (next !== current) {
+        lastTextMap.set(node, next);
+        node.nodeValue = next;
+    }
+}
+
+function translateAttr(el, attr) {
+    if (attr === 'value' && !isButtonInput(el)) return;
+    if (attr !== 'value' && !TRANSLATABLE_ATTRS.includes(attr)) return;
+    if (!el.hasAttribute(attr)) return;
+
+    const current = el.getAttribute(attr);
+    if (!current || !current.trim()) return;
+
+    let cache = lastAttrMap.get(el);
+    if (cache?.get(attr) === current) return;
+
+    const next = translate(current);
+    if (next !== current) {
+        if (!cache) {
+            cache = new Map();
+            lastAttrMap.set(el, cache);
+        }
+        cache.set(attr, next);
+        el.setAttribute(attr, next);
+        if (attr === 'value' && el.value === current) {
+            el.value = next;
+        }
+    }
+}
+
+function translateElementAttrs(el, state, attrName = null) {
+    const status = canTranslateElementAttrs(el, state);
+    if (status === 'defer') {
+        state.deferredElements.add(el);
+        return;
+    }
+    if (status !== 'allow') return;
+
+    if (attrName) {
+        translateAttr(el, attrName);
+        return;
+    }
+    for (const attr of TRANSLATABLE_ATTRS) {
+        translateAttr(el, attr);
+    }
+    if (isButtonInput(el)) {
+        translateAttr(el, 'value');
+    }
+}
+
+function getEventTarget(event) {
+    if (!event) return null;
+    if (typeof event.composedPath === 'function') {
+        const path = event.composedPath();
+        if (path && path.length > 0) return path[0];
+    }
+    return event.target ?? null;
+}
+
+// 监听输入法组合态，避免在 IME 拼写期间修改当前输入节点
+function bindImeListeners(target, state) {
+    if (!target || typeof target.addEventListener !== 'function') return;
+
+    const onStart = (event) => {
+        const el = getEventTarget(event);
+        if (el) state.composingTargets.add(el);
+    };
+    const onEnd = (event) => {
+        const el = getEventTarget(event);
+        if (!el || !state.composingTargets.delete(el)) return;
+        if (state.composingTargets.size === 0 && state.deferredElements.size > 0) {
+            const pending = Array.from(state.deferredElements);
+            state.deferredElements.clear();
+            for (const item of pending) {
+                translateElementAttrs(item, state);
+            }
+        }
+    };
+
+    target.addEventListener('compositionstart', onStart, true);
+    target.addEventListener('compositionend', onEnd, true);
+    target.addEventListener('blur', onEnd, true);
+
+    state.listeners.push(() => {
+        target.removeEventListener('compositionstart', onStart, true);
+        target.removeEventListener('compositionend', onEnd, true);
+        target.removeEventListener('blur', onEnd, true);
+    });
+}
+
+// 为组件根（Shadow DOM 或普通容器）注入中文字体回退样式
+function injectFontStyle(root, state) {
+    if (!root || state.styledRoots.has(root)) return;
+    const doc = root.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return;
+
+    const style = doc.createElement('style');
+    style.setAttribute(FONT_STYLE_ATTR, '');
+
+    if (isShadowRoot(root)) {
+        style.textContent =
+            `:host, *:not(code):not(pre):not(kbd):not(samp) { font-family: ${ZH_FONT_STACK} !important; }\n` +
+            `::slotted(*) { font-family: ${ZH_FONT_STACK} !important; }`;
+    } else if (root.nodeType === 1) {
+        root.setAttribute(FONT_SCOPE_ATTR, '');
+        state.scopedElements.add(root);
+        style.textContent = `[${FONT_SCOPE_ATTR}], [${FONT_SCOPE_ATTR}] *:not(code):not(pre):not(kbd):not(samp) { font-family: ${ZH_FONT_STACK} !important; }`;
+    } else {
+        return;
+    }
+
+    root.append(style);
+    state.styledRoots.add(root);
+    state.styles.add(style);
+}
+
+function attachRoot(root, state) {
+    injectFontStyle(root, state);
+    if (state.isPlayerText || state.observedRoots.has(root)) return;
+
+    state.observedRoots.add(root);
+    bindImeListeners(root, state);
+    if (state.observer) {
+        state.observer.observe(root, OBSERVER_OPTIONS);
+    }
+}
+
+function walkChildren(parent, state, states) {
+    for (let child = parent.firstChild; child; child = child.nextSibling) {
+        walkNode(child, state, states);
+    }
+}
+
+// 仅修改纯文本节点与目标属性，完整保留原有 HTML 节点结构
+function walkNode(node, state, states) {
+    if (!node) return;
+    const type = node.nodeType;
+
+    if (type === 3) {
+        translateTextNode(node, state);
+        return;
+    }
+    if (type === 1) {
+        if (node !== state.host && states.has(node)) return;
+        const tag = getTag(node);
+        if (SKIP_ALL_TAGS.has(tag)) return;
+
+        translateElementAttrs(node, state);
+
+        if (node.shadowRoot && node.shadowRoot !== state.root) {
+            attachRoot(node.shadowRoot, state);
+            walkChildren(node.shadowRoot, state, states);
+        }
+
+        if (EDITABLE_TAGS.has(tag)) return;
+        walkChildren(node, state, states);
+        return;
+    }
+    if (type === 11) {
+        walkChildren(node, state, states);
+    }
+}
+
+function handleMutations(records, state, states) {
+    if (state.disposed) return;
+
+    const addedNodes = new Set();
+    const textNodes = new Set();
+    const attrPairs = new Map();
+
+    for (const record of records) {
+        if (record.type === 'childList') {
+            for (const node of record.addedNodes) {
+                addedNodes.add(node);
+            }
+        } else if (record.type === 'characterData') {
+            textNodes.add(record.target);
+        } else if (record.type === 'attributes' && record.attributeName) {
+            let attrs = attrPairs.get(record.target);
+            if (!attrs) {
+                attrs = new Set();
+                attrPairs.set(record.target, attrs);
+            }
+            attrs.add(record.attributeName);
+        }
+    }
+
+    for (const node of addedNodes) {
+        walkNode(node, state, states);
+    }
+    for (const textNode of textNodes) {
+        translateTextNode(textNode, state);
+    }
+    for (const [el, attrs] of attrPairs) {
+        for (const attr of attrs) {
+            translateElementAttrs(el, state, attr);
+        }
+    }
+}
+
+// 兼容读取初始化前已挂载的 UI 组件列表
+function getMountedComponents(api) {
+    const snapshot = typeof api?.snapshot === 'function' ? api.snapshot() : null;
+    const source = snapshot?.ui?.components ?? snapshot?.ui ?? snapshot?.components ?? snapshot?.windows;
+    if (!source) return [];
+    if (Array.isArray(source)) return source;
+    if (typeof source[Symbol.iterator] === 'function' && typeof source !== 'string') {
+        return Array.from(source, (item) => (Array.isArray(item) ? item[1] : item));
+    }
+    if (typeof source === 'object') return Object.values(source);
+    return [];
+}
+
+export default function initialize(parameters, api) {
+    if (api?.version !== 1) {
+        throw new Error('简体中文界面翻译插件需要客户端 API 1');
+    }
+
+    let disposed = false;
+    const states = new Map();
+
+    const mountComponent = (component) => {
+        if (disposed || !component || typeof component !== 'object') return;
+        const host = component.host ?? component.root;
+        const root = component.root ?? component.host?.shadowRoot ?? component.host;
+        if (!host || !root || states.has(host)) return;
+
+        const name = typeof component.name === 'string' ? component.name : '';
+        const state = {
+            name,
+            host,
+            root,
+            isChat: CHAT_COMPONENT_RE.test(name),
+            isPlayerText: PLAYER_TEXT_COMPONENT_RE.test(name),
+            hasPlayerNames: PLAYER_NAME_COMPONENT_RE.test(name),
+            observer: null,
+            styles: new Set(),
+            styledRoots: new WeakSet(),
+            observedRoots: new WeakSet(),
+            scopedElements: new Set(),
+            composingTargets: new Set(),
+            deferredElements: new Set(),
+            listeners: [],
+            disposed: false,
+        };
+
+        const Observer = root.ownerDocument?.defaultView?.MutationObserver ?? globalThis.MutationObserver;
+        if (typeof Observer === 'function' && !state.isPlayerText) {
+            state.observer = new Observer((records) => handleMutations(records, state, states));
+        }
+
+        states.set(host, state);
+
+        // 按组件挂载观察器与字体样式，不观察全局文档
+        attachRoot(root, state);
+        if (host !== root && !state.isPlayerText) {
+            bindImeListeners(host, state);
+            if (state.observer && !state.observedRoots.has(host)) {
+                state.observedRoots.add(host);
+                state.observer.observe(host, OBSERVER_OPTIONS);
+            }
+        }
+
+        if (!state.isPlayerText) {
+            walkNode(root, state, states);
+            if (host !== root) {
+                walkNode(host, state, states);
+            }
+        }
+    };
+
+    const unmountByHost = (host) => {
+        const state = host ? states.get(host) : null;
+        if (!state) return;
+
+        state.disposed = true;
+        state.observer?.disconnect();
+        state.observer = null;
+
+        for (const removeListener of state.listeners) {
+            removeListener();
+        }
+        state.listeners.length = 0;
+
+        for (const style of state.styles) {
+            style.remove();
+        }
+        state.styles.clear();
+
+        for (const el of state.scopedElements) {
+            el.removeAttribute(FONT_SCOPE_ATTR);
+        }
+        state.scopedElements.clear();
+
+        state.composingTargets.clear();
+        state.deferredElements.clear();
+        states.delete(host);
+    };
+
+    const unmountComponent = (component) => {
+        unmountByHost(component?.host ?? component?.root);
+    };
+
+    const unsubAppend = api.on('ui:append', mountComponent);
+    const unsubRemove = api.on('ui:remove', unmountComponent);
+
+    for (const component of getMountedComponents(api)) {
+        mountComponent(component);
+    }
+
+    api.cleanup(() => {
+        disposed = true;
+        if (typeof unsubAppend === 'function') unsubAppend();
+        if (typeof unsubRemove === 'function') unsubRemove();
+        for (const host of Array.from(states.keys())) {
+            unmountByHost(host);
+        }
+        states.clear();
+    });
+}
+
