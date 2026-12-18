@@ -1,9 +1,8 @@
-"""Serialize project tasks and alternate the two approved CLI workers."""
+"""Serialize project tasks on the worker explicitly chosen by the user."""
 import argparse
 import datetime
 import fcntl
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -20,47 +19,28 @@ def route(role, model):
     return platform
 
 
-def next_platform(logs):
-    state = logs / 'rotation.json'
-    order = POLICY['rotation']
-    if set(order) != set(WORKERS) or len(order) != 2:
-        raise ValueError('轮转配置无效')
-    if not state.exists():
-        return order[0]
-    current = json.loads(state.read_text()).get('next')
-    if current not in order:
-        raise ValueError('轮转状态无效，请检查 rotation.json')
-    return current
-
-
 def select(role, platform, model=None):
     if role not in POLICY['roles']:
         raise ValueError('未知岗位')
     assigned, = [m for m in POLICY['roles'][role][1:] if route(role, m) == platform]
     if model is not None and model != assigned:
-        raise ValueError(f'本轮仅允许 {WORKERS[platform]} 使用 {assigned}')
+        raise ValueError(f'该岗位仅允许 {WORKERS[platform]} 使用 {assigned}')
     return assigned
 
 
-def advance(logs, platform):
-    other, = [p for p in POLICY['rotation'] if p != platform]
-    tmp = logs / 'rotation.tmp'
-    tmp.write_text(json.dumps({'next': other}) + '\n')
-    os.replace(tmp, logs / 'rotation.json')
-
-
-def run(role, model, prompt):
+def run(role, worker, prompt, model=None):
+    if worker not in WORKERS.values():
+        raise ValueError('请手动指定 codex 或 agy')
+    platform = next(key for key, name in WORKERS.items() if name == worker)
+    model = select(role, platform, model)
     if not prompt.strip():
         raise ValueError('任务内容不能为空')
     if not (ROOT / '.git').is_dir():
-        raise RuntimeError('请从主工作区运行调度器，以共享轮次和锁')
+        raise RuntimeError('请从主工作区运行调度器，以共享项目锁')
     logs = ROOT / 'runtime/logs'
     logs.mkdir(exist_ok=True, parents=True, mode=0o700)
     with (logs / 'dispatch.lock').open('a') as lock:
-        # Resolve the model after acquiring the lock, including queued callers.
         fcntl.flock(lock, fcntl.LOCK_EX)
-        platform = next_platform(logs)
-        model = select(role, platform, model)
         work = ROOT / '.worktrees' / WORKERS[platform]
         if not (work / '.git').is_file():
             raise RuntimeError(f'缺少平台工作树 {work}')
@@ -92,9 +72,6 @@ def run(role, model, prompt):
             record['status'] = 'not_started'
             raise
         finally:
-            # Even failed/limited CLI calls may consume quota. Never resend a task.
-            if record['status'] != 'not_started':
-                advance(logs, platform)
             with (logs / 'dispatch.jsonl').open('a') as out:
                 print(json.dumps(record, ensure_ascii=False), file=out)
 
@@ -102,17 +79,20 @@ def run(role, model, prompt):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('role', nargs='?')
-    parser.add_argument('model', nargs='?', help='可选，仅核对本轮型号')
-    parser.add_argument('--status', action='store_true', help='不调用模型，查看轮次')
+    parser.add_argument('model', nargs='?', help='可选，核对岗位型号')
+    parser.add_argument('--platform', choices=list(WORKERS.values()), help='手动选择平台')
+    parser.add_argument('--status', action='store_true', help='查看配置，不调用模型')
     args = parser.parse_args()
     try:
         if args.status:
-            platform = next_platform(ROOT / 'runtime/logs')
-            print('当前轮次', WORKERS[platform], select(args.role, platform) if args.role else '')
-        elif args.role:
-            print(run(args.role, args.model, sys.stdin.read()))
+            print('手动选择平台，已关闭自动轮换')
+            for platform, worker in WORKERS.items():
+                if not args.platform or args.platform == worker:
+                    print(worker, select(args.role, platform, args.model) if args.role else '')
+        elif args.role and args.platform:
+            print(run(args.role, args.platform, sys.stdin.read(), args.model))
         else:
-            parser.error('请指定岗位或 --status')
+            parser.error('派单须指定岗位和 --platform codex 或 --platform agy')
     except subprocess.CalledProcessError as e:
         sys.exit(f'命令失败，未自动重试。退出码 {e.returncode}')
     except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:

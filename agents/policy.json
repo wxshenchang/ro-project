@@ -62,9 +62,5 @@
       "gpt-6.3-astra",
       "gemini-4-neon-xhigh"
     ]
-  },
-  "rotation": [
-    "chatgpt",
-    "agy"
-  ]
+  }
 }
