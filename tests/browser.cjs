@@ -54,6 +54,8 @@ async function test(){
       return root;
     };
     const login=mount('WinLoginV3',html), ui=mount('Inventory','<b>Inventory</b><input value="Login"><span class="player-name">Login</span>'), chat=mount('ChatBox','<p>Login</p>');
+    const bar=mount('BasicInfoV4','<span class="name">Inventory</span><button class="event_add_cursor"><span class="name">Inventory (Alt + E)</span></button>');
+    const quest=mount('Quest','<span>Quest Information</span><span>Show Quest</span>');
     const dynamic=document.createElement('em');
     dynamic.textContent='Save';ui.append(dynamic);
     const input=ui.querySelector('input');
@@ -67,9 +69,9 @@ async function test(){
     hooks['ui:remove']({host:ui.host});
     dynamic.textContent='Help';await new Promise(r=>setTimeout(r,10));
     clean.forEach(cb=>cb());
-    return [...out,dynamic.textContent];
+    return [...out,dynamic.textContent,bar.textContent,quest.textContent];
   },{html,base});
-  assert.deepEqual(actual,['登录','请输入账号',true,'物品栏','输入中文Login','Login','Login','保存','Help']);
+  assert.deepEqual(actual,['登录','请输入账号',true,'物品栏','输入中文Login','Login','Login','保存','Help','Inventory物品栏 (Alt + E)','任务信息显示任务']);
   assert.deepEqual(errors,[]);
   console.log('PASS Chrome • real asset server • mock GRF • login • dynamic UI • IME value • player/chat text • cleanup • patched bundle');
 }

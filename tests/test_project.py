@@ -23,6 +23,17 @@ class Checks(unittest.TestCase):
         code='const roZH='+json.dumps(data,ensure_ascii=False)+';\n'+(ROOT/'client/display.js').read_text()
         code+="""
 const assert = require('node:assert/strict');
+const quest = {Title:'First step to the world',RewardEXP:123,NpcPosX:122,Description:[]};
+const cn = roQuest(7472,quest);
+assert.equal(cn.Title,'踏入世界的第一步');
+assert.equal(cn.Summary,'与亨先生交谈');
+assert.equal(cn.NpcPosX,122);
+assert.equal(cn.RewardEXP,123);
+assert.equal(roQuest(999999,quest),quest);
+assert.equal(quest.Title,'First step to the world');
+assert.equal(roZH.nameplates['Con-Chliina Crewman'],'康奇利纳号船员');
+assert.equal(roZH.items[23484],'急救箱（5级）');
+assert.equal(roAidBox('1x First Aid Box(10)'),'急救箱（10级） × 1');
 assert.equal(roNPC('I am Alice!'),'我叫Alice！');
 assert.equal(roNPC('Wow! Thanks a lot!'),'哇！太感谢你了！');
 assert.equal(roNPC('other line'),'other line');

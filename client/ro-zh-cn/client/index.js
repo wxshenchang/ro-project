@@ -114,6 +114,7 @@ function isNoTranslateEl(el) {
 function isPlayerNameEl(el, state) {
     if (!el || el.nodeType !== 1) return false;
     if (matches(el, PLAYER_NAME_SELECTOR)) return true;
+    if (/^BasicInfo/.test(state.name) && matches(el, '.event_add_cursor > span.name')) return false;
     return state.hasPlayerNames && matches(el, PLAYER_NAME_LOCAL_SELECTOR);
 }
 
@@ -177,7 +178,13 @@ function translateTextNode(node, state) {
     if (lastTextMap.get(node) === current) return;
     if (shouldSkipTextNode(node, state)) return;
 
-    const next = translate(current);
+    let next = translate(current);
+    if (state.name === 'ragnarok-controls') {
+        const directions = {up:'上', down:'下', left:'左', right:'右'};
+        next = translate(current.replace(/\s+/g, ' ')).replace(/^(up|down|left|right): /, (_, key) => directions[key] + '：')
+            .replace(/^Press a letter, number or arrow for (up|down|left|right)\. Escape cancels\.$/,
+                (_, key) => '请为“' + directions[key] + '”按下字母、数字或方向键。按 Esc 取消。');
+    }
     if (next !== current) {
         lastTextMap.set(node, next);
         node.nodeValue = next;
@@ -434,6 +441,21 @@ export default function initialize(parameters, api) {
         if (root.querySelector("#WinLogin")) localizeLogin(root);
         if (/^Char(Create|Select)/i.test(name)) labelCharacterControls(root,state);
 
+        if (/^Quest|^CashShopIcon/.test(name)) {
+            const style = document.createElement('style');
+            style.textContent = `
+                .quest-info-bottom-btn, .close-quest-container-btn, .cashshop-icon { position:relative }
+                .quest-info-bottom-btn::after, .close-quest-container-btn::after, .cashshop-icon::after {
+                    content:"关闭"; position:absolute; inset:1px; display:grid; place-items:center;
+                    background:linear-gradient(#fff,#dedfe4); color:#222; border-radius:3px;
+                    font:12px "Microsoft YaHei",sans-serif; pointer-events:none;
+                }
+                .cashshop-icon::after { content:"商城"; inset:1px 1px auto; height:19px; background:#4457ad; color:white }
+            `;
+            root.append(style);
+            state.styles.add(style);
+        }
+
         // 按组件挂载观察器与字体样式，不观察全局文档
         attachRoot(root, state);
         if (host !== root && !state.isPlayerText) {
@@ -484,6 +506,15 @@ export default function initialize(parameters, api) {
         unmountByHost(component?.host ?? component?.root);
     };
 
+    // These two built-in plugins mount outside the game UI component tree.
+    function mountExtras() {
+        for (const name of ['ragnarok-controls', 'ragnarok-mobile']) {
+            const host = document.getElementById(name);
+            if (host?.shadowRoot) mountComponent({name, host, root:host.shadowRoot});
+        }
+    }
+    mountExtras();
+    const unsubMap = api.on('map:enter', mountExtras);
     const unsubAppend = api.on('ui:append', mountComponent);
     const unsubRemove = api.on('ui:remove', unmountComponent);
 
@@ -493,6 +524,7 @@ export default function initialize(parameters, api) {
 
     api.cleanup(() => {
         disposed = true;
+        if (typeof unsubMap === 'function') unsubMap();
         if (typeof unsubAppend === 'function') unsubAppend();
         if (typeof unsubRemove === 'function') unsubRemove();
         for (const host of Array.from(states.keys())) {

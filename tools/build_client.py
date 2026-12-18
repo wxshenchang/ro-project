@@ -31,6 +31,11 @@ def catalogs():
         if set(source)!=set(rows) or not all(isinstance(v,str) and v.strip() for v in rows.values()):
             raise ValueError(f'ID 不匹配或空译文 {key}')
         data[key]=rows
+    for group in ('quests','nameplates'):
+        data[group]=read(LOC/(group+'.json'))
+    for key,entry in data['quests'].items():
+        if not key.isdecimal() or not isinstance(entry,list) or len(entry)!=3 or not all(isinstance(x,str) and x.strip() for x in entry):
+            raise ValueError('任务词条格式无效 '+key)
     return data
 
 def patch(source,data):
@@ -40,6 +45,15 @@ def patch(source,data):
     # Translate at display boundaries, before NPC markup is rendered and after
     # decoding. Keep resources, protocol bytes, menu order and item stats intact.
     replacements={
+        'static getQuestInfo(a){return QuestInfo[a]||':'static getQuestInfo(a){return roQuest(a,QuestInfo[a])||',
+        'this.name.split("#")[0];Ge[1]="";':
+        'this.name.split("#")[0];if(a===this.STYLE.NPC&&Object.hasOwn(roZH.nameplates,Ge[0]))Ge[0]=roZH.nameplates[Ge[0]];Ge[1]="";',
+        'let ll=" ea";if(el.Options':'let ll=" 个";if(el.Options',
+        'let el=" ea";if((tl.type':'let el=" 个";if((tl.type',
+        'll=" Quantity";const il=ul.getRoot()':'ll=" 件";const il=ul.getRoot()',
+        'el=" Quantity";const ll=CartItems.getRoot()':'el=" 件";const ll=CartItems.getRoot()',
+        'Ge.prefixName=Ge.prefixName||"";':
+        'if(a>=23484&&a<=23502&&typeof Ge.identifiedDescriptionName==="string")Ge.identifiedDescriptionName=roAidBox(Ge.identifiedDescriptionName);Ge.prefixName=Ge.prefixName||"";',
         # CharSelectV4 selects the slot on mousedown. Open empty slots on
         # click, keeping double-click to connect only for existing characters.
         'if(tl)tl.addEventListener("mousedown",genericCanvasDown(Ge))}a.querySelectorAll("canvas").forEach(a=>{a.addEventListener("dblclick",()=>{if(gl[ul])connect();else create()});cl.push(a.getContext("2d"))})':

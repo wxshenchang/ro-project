@@ -9,3 +9,27 @@ function roNPC(text) {
   if (match) return roZH.npc['I am {character_name}!'].replace('{character_name}', () => match[1]);
   return text;
 }
+
+// Keep the server's quest IDs, navigation targets, rewards and counters intact.
+function roQuest(id, quest) {
+  const entry = roZH.quests[id];
+  if (!quest || !Array.isArray(entry)) return quest;
+  const [Title, Summary, description] = entry;
+  return {...quest, Title, Summary, Description: [description]};
+}
+
+function roAidBox(text) {
+  return text.split('\n').map(line => {
+    const count = /^(\d+)x (.+)$/.exec(line);
+    if (count) {
+      const label = count[2].replace(/^\[NotForSale\] /, '');
+      const box = /^First Aid Box\((\d+)\)$/.exec(label);
+      const name = box ? '急救箱（' + box[1] + '级）' : roLabel(label);
+      if (name !== label) return name + ' × ' + count[1] + (label !== count[2] ? '（非卖品）' : '');
+    }
+    return roLabel(line).replace(/^Base Level (\d+)$/, '基本等级 $1 级')
+      .replace('^0000CCRequirement:', '^0000CC使用条件：')
+      .replace('^0000CCWeight:', '^0000CC重量：')
+      .replace("Caution - Items may be lost if you've exceeded the weight or carrying amount when you open the box!", '注意：开启时若负重或物品数量超限，物品可能丢失！');
+  }).join('\n');
+}

@@ -28,7 +28,7 @@ systemctl list-timers ro-backup.timer
 - 开机启动由 ro-world.service 管理。使用 `sudo systemctl restart ro-world.service` 重启，正常关闭需要等角色及数据库写入完成。仅此服务获得 kvm 附加组。无素材时只启动管理页与后端服务，运行时由项目内的 tools/stack 管理。
 - 每天本地时间 04:30 备份，保留最近七个备份日。上游全量备份会短暂停止并恢复游戏服务。可用 `sudo systemctl start ro-backup.service` 手动触发，同日新备份通过验证后会替换旧备份。备份只在本机，无法防止主机硬盘故障。
 - `python3 tests/restore.py` 把最近备份恢复到隔离 Docker 临时数据库，核对账号和角色数后清理。正式恢复会覆盖当前存档，应先另存当前备份，维护时通过本机管理页的 Save data 恢复经检查的归档。游戏素材、主机凭据和部署单元需单独保管。
-- 更新词库后运行 `python3 tools/check_translations.py` 查看 `runtime/build/missing.json`。它只扫描指定脚本内的静态句子和界面 HTML 文本，无法计算整个游戏的翻译率。执行 `python3 tools/build_client.py` 构建校验，维护停机后加 `--install` 安装。若发行包的浏览器代码指纹变化，构建会停止。先审核新版本再调整补丁。
+- 更新词库后运行 `python3 tools/check_translations.py` 查看 `runtime/build/missing.json`。它扫描新手学院和乐园团教程脚本中的静态对话、任务编号、NPC 名称及各组件 HTML 文本。结果是待核对项，未覆盖动态文本与图片，不能据此计算全游戏翻译率。执行 `python3 tools/build_client.py` 构建校验，维护停机后加 `--install` 安装。若发行包的浏览器代码指纹变化，构建会停止。先审核新版本再调整补丁。
 - `./tools/test` 测试配置、词库、上游资源服务、Chrome 和两个本机测试账户。需要已启动的世界、项目内的上游源码、Google Chrome 和 Playwright Core。避免在玩家在线或备份期间运行真实登录测试。
 
 ## 复现部署
