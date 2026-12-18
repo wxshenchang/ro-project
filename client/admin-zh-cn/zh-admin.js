@@ -24,6 +24,15 @@
     if (Object.prototype.hasOwnProperty.call(dict, key)) {
       return dict[key];
     }
+    if (key.startsWith('Server time: ')) {
+      return '服务器时间：' + key.slice('Server time: '.length);
+    }
+    if (key.startsWith('This computer (')) {
+      return '跟随本机 (' + key.slice('This computer ('.length);
+    }
+    if (key.endsWith(' — default')) {
+      return key.slice(0, -' — default'.length) + ' — 默认';
+    }
     return null;
   }
 
