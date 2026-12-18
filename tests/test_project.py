@@ -91,5 +91,10 @@ assert.equal(roZH.nameplates['Job Repair'],'转职修复');
 const cn70250 = roQuest(70250,{Title:'Raffle Cool Time',Description:[]});
 assert.equal(cn70250.Title,'抽奖冷却');
 assert.equal(cn70250.Summary,'等待计时结束');
+// 第七批回忆副本与经典主城 NPC 回归
+assert.equal(
+  roNPC('The Assassin and Rogue Guilds share the same root. Of course, we cooperate with each other.'),
+  '刺客公会和流氓公会同出一源。当然，我们彼此合作。'
+);
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
