@@ -62,6 +62,9 @@ def export():
     OUTPUT.mkdir()
     shutil.copyfile(LOC/'handoff/README.md', BASE/'README.md')
     glossary = {key:data[key] for key in ('nameplates','ui')}
+    std_terms = LOC/'glossary/standard-terms.json'
+    if std_terms.is_file():
+        glossary['standard_terms'] = read(std_terms)
     sources=read(LOC/'sources.json')
     for key, rows in sources.items():
         glossary[key]={name:data[key][i] for i,name in rows.items()}
