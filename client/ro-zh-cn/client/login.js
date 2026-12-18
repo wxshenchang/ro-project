@@ -11,8 +11,6 @@ export function localizeLogin(root) {
   }
 
   style.textContent = `
-#WinLogin #btn_connect.signup,
-#WinLogin .btn.signup,
 #WinLogin .btn.replay,
 #WinLogin .replay-upload {
   display: none !important;
@@ -21,6 +19,7 @@ export function localizeLogin(root) {
 }
 #WinLogin #btn_connect.connect,
 #WinLogin .btn.connect,
+#WinLogin .btn.signup,
 #WinLogin #btn_exit,
 #WinLogin .btn.exit {
   color: #ffffff !important;
@@ -54,6 +53,17 @@ export function localizeLogin(root) {
 #WinLogin .btn.connect:active {
   background: #143f82 !important;
 }
+#WinLogin .btn.signup {
+  background: #256f5b !important;
+  border: 1px solid #184d3f !important;
+  background-image: none !important;
+}
+#WinLogin .btn.signup:hover {
+  background: #1f5e4d !important;
+}
+#WinLogin .btn.signup:active {
+  background: #184a3c !important;
+}
 #WinLogin #btn_exit,
 #WinLogin .btn.exit {
   background: #4a5568 !important;
@@ -68,6 +78,7 @@ export function localizeLogin(root) {
   background: #27303f !important;
 }
 #WinLogin #btn_connect.connect:focus-visible,
+#WinLogin .btn.signup:focus-visible,
 #WinLogin #btn_exit:focus-visible,
 #WinLogin #save:focus-visible {
   outline: 2px solid #f59e0b !important;
@@ -121,7 +132,7 @@ export function localizeLogin(root) {
     exit.setAttribute('aria-label', '退出');
   }
 
-  for (const el of root.querySelectorAll('.btn.signup, .btn.replay, .replay-upload')) {
+  for (const el of root.querySelectorAll('.btn.replay, .replay-upload')) {
     el.hidden = true;
     el.setAttribute('aria-hidden', 'true');
     el.tabIndex = -1;
@@ -130,8 +141,23 @@ export function localizeLogin(root) {
 
   const signup = root.querySelector('.btn.signup');
   if (signup) {
-    signup.textContent = '注册已关闭';
-    signup.title = '注册已关闭';
+    signup.hidden = false;
+    signup.removeAttribute('aria-hidden');
+    signup.disabled = false;
+    signup.textContent = '注册账号';
+    signup.title = '打开账号注册页';
+    signup.setAttribute('aria-label', '注册账号');
+    if (!signup.dataset.roRegisterBound) {
+      signup.dataset.roRegisterBound = '1';
+      signup.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (winRef && typeof winRef.open === 'function') {
+          winRef.open('/register', '_blank', 'noopener');
+        }
+      }, true);
+    }
   }
 
   const replay = root.querySelector('.btn.replay');

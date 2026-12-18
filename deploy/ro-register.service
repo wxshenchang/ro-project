@@ -1,0 +1,16 @@
+[Unit]
+Description=RO Renewal loopback-only self-registration service
+After=network.target ro-world.service
+
+[Service]
+Type=simple
+User=ro
+WorkingDirectory=/srv/ro-project
+ExecStart=/usr/bin/python3 "/srv/ro-project/tools/register_server.py" --host 127.0.0.1 --port 3340
+UMask=0077
+Restart=on-failure
+RestartSec=5
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

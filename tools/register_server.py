@@ -1,0 +1,491 @@
+"""Lightweight loopback-only self-registration service with shared invite code.
+
+Exposes only:
+  - GET  /register            (Chinese registration page)
+  - GET  /api/register/health (health status, never leaks invite code or accounts)
+  - POST /api/register        (creates non-GM Renewal accounts via tools/stack)
+
+Intended to sit behind Nginx (and optional FRP + VPS Caddy). Never exposes
+admin port 3339 or database port 3306, and never stores secrets in Git.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import deque
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import threading
+import time
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG = ROOT / 'runtime/register.json'
+USERNAME_RE = re.compile(r'^[A-Za-z0-9_-]{4,23}$')
+RESERVED_NAMES = frozenset({
+    'ragnarok', 'admin', 'administrator', 'root', 'gm',
+    'gamemaster', 'system', 'support', 'moderator', 'server',
+})
+MAX_BODY_BYTES = 4096
+
+REGISTER_HTML = """<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>账号注册 - 仙境传说</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg1: #0b1628;
+      --bg2: #162b4d;
+      --card: rgba(15, 29, 52, 0.92);
+      --border: rgba(125, 174, 245, 0.28);
+      --text: #eef4ff;
+      --muted: #9eb3d6;
+      --accent: #2c74e6;
+      --accent-hover: #2161c7;
+      --ok-bg: rgba(22, 163, 74, 0.16);
+      --ok-bd: rgba(74, 222, 128, 0.45);
+      --err-bg: rgba(220, 38, 38, 0.16);
+      --err-bd: rgba(248, 113, 113, 0.45);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at top, var(--bg2), var(--bg1) 70%);
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 26px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .sub {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 6px;
+      color: #cfe0ff;
+    }
+    input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 184, 240, 0.3);
+      background: rgba(7, 15, 29, 0.78);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus {
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+    }
+    .hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    button {
+      width: 100%;
+      height: 42px;
+      margin-top: 6px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .msg {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .msg.ok { display: block; background: var(--ok-bg); border: 1px solid var(--ok-bd); color: #bbf7d0; }
+    .msg.err { display: block; background: var(--err-bg); border: 1px solid var(--err-bd); color: #fecaca; }
+    .footer {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 13px;
+    }
+    a {
+      color: #7cb3ff;
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>账号注册</h1>
+    <p class="sub">仙境传说 Renewal · 仅限持有邀请码的玩家注册普通游戏账号</p>
+    <form id="regForm" novalidate>
+      <div class="field">
+        <label for="username">游戏账号</label>
+        <input id="username" name="username" type="text" autocomplete="username" minlength="4" maxlength="23" required placeholder="4-23 位字母、数字、下划线或连字符">
+        <div class="hint">不能以 _M 或 _F 结尾，区分与密码分开保存</div>
+      </div>
+      <div class="field">
+        <label for="password">登录密码</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="请输入 6-32 位密码">
+      </div>
+      <div class="field">
+        <label for="confirm">确认密码</label>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="请再次输入密码">
+      </div>
+      <div class="field">
+        <label for="invite">邀请码</label>
+        <input id="invite" name="invite" type="password" autocomplete="off" required placeholder="请输入管理员提供的邀请码">
+      </div>
+      <button id="submitBtn" type="submit">立即注册</button>
+      <div id="status" class="msg" role="alert"></div>
+    </form>
+    <div class="footer">
+      <a href="/">← 返回游戏登录页</a>
+    </div>
+  </main>
+  <script>
+    const form = document.getElementById('regForm');
+    const btn = document.getElementById('submitBtn');
+    const statusEl = document.getElementById('status');
+
+    function show(type, text) {
+      statusEl.className = 'msg ' + type;
+      statusEl.textContent = text;
+    }
+
+    fetch('/api/register/health', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => {
+        if (!data.enabled) {
+          btn.disabled = true;
+          show('err', '当前暂未开放自助注册，请联系管理员。');
+        }
+      })
+      .catch(() => {});
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const confirm = document.getElementById('confirm').value;
+      const invite = document.getElementById('invite').value.trim();
+
+      if (!/^[A-Za-z0-9_-]{4,23}$/.test(username) || /_[MF]$/i.test(username)) {
+        show('err', '账号需为 4-23 位字母、数字、下划线或连字符，且不能以 _M / _F 结尾。');
+        return;
+      }
+      if (password.length < 6 || password.length > 32) {
+        show('err', '密码长度需为 6-32 位。');
+        return;
+      }
+      if (password !== confirm) {
+        show('err', '两次输入的密码不一致。');
+        return;
+      }
+      if (!invite) {
+        show('err', '请输入邀请码。');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '正在提交...';
+      statusEl.className = 'msg';
+      try {
+        const resp = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, confirmation: confirm, invite_code: invite }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.ok) {
+          show('ok', data.message || '注册成功！请返回游戏登录页使用新账号登录。');
+          form.reset();
+        } else {
+          show('err', data.error || '注册失败，请稍后重试。');
+        }
+      } catch {
+        show('err', '无法连接注册服务，请稍后重试。');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '立即注册';
+      }
+    });
+  </script>
+</body>
+</html>
+"""
+
+
+def default_stack_runner(action: str, **payload) -> dict:
+    reply = subprocess.run(
+        [str(ROOT / 'tools/stack'), 'accounts'],
+        input=json.dumps({'action': action, 'era': 'renewal', **payload}),
+        text=True,
+        capture_output=True,
+        timeout=15,
+    )
+    if reply.returncode != 0:
+        raise RuntimeError('stack accounts failed')
+    return json.loads(reply.stdout) if reply.stdout.strip() else {}
+
+
+class RateLimiter:
+    """In-memory per-IP sliding window rate limiter (60 seconds)."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, key: str, limit_per_min: int) -> bool:
+        if limit_per_min <= 0:
+            return True
+        now = self._clock()
+        cutoff = now - 60.0
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= limit_per_min:
+                return False
+            q.append(now)
+            return True
+
+
+class RegistrationService:
+    def __init__(
+        self,
+        config_path: Path | None = None,
+        stack_runner=default_stack_runner,
+        clock=time.monotonic,
+    ):
+        self.config_path = config_path or Path(os.environ.get('RO_REG_CONFIG', str(DEFAULT_CONFIG)))
+        self.stack_runner = stack_runner
+        self.limiter = RateLimiter(clock=clock)
+        self._account_lock = threading.Lock()
+
+    def load_config(self) -> dict:
+        cfg = {
+            'enabled': False,
+            'invite_code': '',
+            'max_accounts': 100,
+            'rate_limit_per_min': 5,
+        }
+        if self.config_path.is_file():
+            try:
+                raw = json.loads(self.config_path.read_text(encoding='utf-8'))
+                if isinstance(raw, dict):
+                    cfg.update(raw)
+            except (OSError, json.JSONDecodeError):
+                cfg['enabled'] = False
+                cfg['invite_code'] = ''
+        if 'RO_REG_ENABLED' in os.environ:
+            cfg['enabled'] = os.environ['RO_REG_ENABLED'].strip().lower() in ('1', 'true', 'yes', 'on')
+        if 'RO_REG_INVITE_CODE' in os.environ:
+            cfg['invite_code'] = os.environ['RO_REG_INVITE_CODE']
+        return cfg
+
+    def is_enabled(self) -> bool:
+        cfg = self.load_config()
+        return bool(cfg.get('enabled')) and isinstance(cfg.get('invite_code'), str) and bool(cfg['invite_code'].strip())
+
+    def register(self, client_ip: str, body: dict) -> tuple[int, dict]:
+        cfg = self.load_config()
+        limit = int(cfg.get('rate_limit_per_min', 5))
+        if not self.limiter.allow(client_ip, limit):
+            return HTTPStatus.TOO_MANY_REQUESTS, {'ok': False, 'error': '操作过于频繁，请一分钟后再试。'}
+
+        invite_expected = cfg.get('invite_code')
+        if not cfg.get('enabled') or not isinstance(invite_expected, str) or not invite_expected.strip():
+            return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': '当前暂未开放自助注册，请联系管理员。'}
+
+        if not isinstance(body, dict):
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '请求格式无效。'}
+
+        invite_given = body.get('invite_code', '')
+        if not isinstance(invite_given, str) or not hmac.compare_digest(invite_given.strip(), invite_expected.strip()):
+            return HTTPStatus.FORBIDDEN, {'ok': False, 'error': '邀请码错误。'}
+
+        username = body.get('username', '')
+        password = body.get('password', '')
+        confirmation = body.get('confirmation', '')
+
+        if not isinstance(username, str) or not USERNAME_RE.fullmatch(username) or username.lower().endswith(('_m', '_f')):
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '账号需为 4-23 位字母、数字、下划线或连字符，且不能以 _M / _F 结尾。'}
+
+        if username.lower() in RESERVED_NAMES:
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '该账号名为系统保留名称，请更换。'}
+
+        if (
+            not isinstance(password, str)
+            or not isinstance(confirmation, str)
+            or not (6 <= len(password) <= 32)
+            or password != password.strip()
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in password)
+        ):
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '密码需为 6-32 位可见字符，且首尾不能包含空格。'}
+
+        if password != confirmation:
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '两次输入的密码不一致。'}
+
+        max_accounts = int(cfg.get('max_accounts', 100))
+        with self._account_lock:
+            try:
+                listed = self.stack_runner('list')
+                accounts = listed.get('accounts', []) if isinstance(listed, dict) else []
+            except Exception:
+                return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': '游戏账号服务暂不可用，请稍后再试。'}
+
+            existing = {str(row.get('username', '')).lower() for row in accounts if isinstance(row, dict)}
+            if username.lower() in existing:
+                return HTTPStatus.CONFLICT, {'ok': False, 'error': '该账号已存在，请更换其他账号名。'}
+
+            if max_accounts > 0 and len(accounts) >= max_accounts:
+                return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': '当前服务器注册名额已满，请联系管理员。'}
+
+            try:
+                self.stack_runner(
+                    'create',
+                    username=username,
+                    password=password,
+                    confirmation=confirmation,
+                )
+            except Exception:
+                return HTTPStatus.INTERNAL_SERVER_ERROR, {'ok': False, 'error': '创建账号失败，请稍后重试。'}
+
+        return HTTPStatus.CREATED, {
+            'ok': True,
+            'message': f'账号 {username} 注册成功！请返回游戏登录页登录。',
+        }
+
+
+def make_handler(service: RegistrationService):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = 'RO-Register/1.0'
+
+        def log_message(self, fmt, *args):
+            # Never log request bodies or secrets; emit minimal access log only.
+            pass
+
+        def _client_ip(self) -> str:
+            real_ip = (self.headers.get('X-Real-IP') or '').strip()
+            if real_ip:
+                return real_ip
+            fwd = (self.headers.get('X-Forwarded-For') or '').strip()
+            if fwd:
+                return fwd.split(',')[0].strip()
+            return self.client_address[0]
+
+        def _send_headers(self, status: int, content_type: str, length: int):
+            self.send_response(status)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(length))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Referrer-Policy', 'same-origin')
+            if content_type.startswith('text/html'):
+                self.send_header(
+                    'Content-Security-Policy',
+                    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+                )
+            self.end_headers()
+
+        def _send_json(self, status: int, payload: dict):
+            raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+            self._send_headers(status, 'application/json; charset=utf-8', len(raw))
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if path in ('/register', '/register/'):
+                raw = REGISTER_HTML.encode('utf-8')
+                self._send_headers(HTTPStatus.OK, 'text/html; charset=utf-8', len(raw))
+                self.wfile.write(raw)
+                return
+            if path == '/api/register/health':
+                self._send_json(HTTPStatus.OK, {'status': 'ok', 'enabled': service.is_enabled()})
+                return
+            self._send_json(HTTPStatus.NOT_FOUND, {'ok': False, 'error': 'Not Found'})
+
+        def do_POST(self):
+            path = urlsplit(self.path).path
+            if path != '/api/register':
+                self._send_json(HTTPStatus.NOT_FOUND, {'ok': False, 'error': 'Not Found'})
+                return
+            ctype = (self.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+            if ctype != 'application/json':
+                self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {'ok': False, 'error': '请使用 JSON 格式提交。'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length') or '0')
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '请求头无效。'})
+                return
+            if length <= 0 or length > MAX_BODY_BYTES:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {'ok': False, 'error': '请求体大小无效。'})
+                return
+            try:
+                body = json.loads(self.rfile.read(length).decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {'ok': False, 'error': 'JSON 解析失败。'})
+                return
+            status, payload = service.register(self._client_ip(), body)
+            self._send_json(status, payload)
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description='RO Renewal loopback-only registration service')
+    parser.add_argument('--host', default=os.environ.get('RO_REG_HOST', '127.0.0.1'))
+    parser.add_argument('--port', type=int, default=int(os.environ.get('RO_REG_PORT', '3340')))
+    parser.add_argument('--config', default=os.environ.get('RO_REG_CONFIG', str(DEFAULT_CONFIG)))
+    args = parser.parse_args()
+    if args.host not in ('127.0.0.1', '::1', 'localhost'):
+        raise SystemExit('出于安全要求，注册服务仅允许绑定本机回环地址（127.0.0.1 / ::1）')
+    service = RegistrationService(config_path=Path(args.config))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(service))
+    print(f'RO 注册服务已启动：http://{args.host}:{args.port}/register', flush=True)
+    server.serve_forever()
+
+
+if __name__ == '__main__':
+    main()

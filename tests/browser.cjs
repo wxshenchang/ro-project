@@ -64,14 +64,14 @@ async function test(){
     input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
     await new Promise(r=>setTimeout(r,20));
     const out=[login.querySelector('.connect').textContent,login.querySelector('#user').placeholder,
-      login.querySelector('.signup').hidden,ui.querySelector('b').textContent,input.value,
+      login.querySelector('.signup').hidden,login.querySelector('.signup').textContent,ui.querySelector('b').textContent,input.value,
       ui.querySelector('span').textContent,chat.querySelector('p').textContent,dynamic.textContent];
     hooks['ui:remove']({host:ui.host});
     dynamic.textContent='Help';await new Promise(r=>setTimeout(r,10));
     clean.forEach(cb=>cb());
     return [...out,dynamic.textContent,bar.textContent,quest.textContent];
   },{html,base});
-  assert.deepEqual(actual,['登录','请输入账号',true,'物品栏','输入中文Login','Login','Login','保存','Help','Inventory物品栏 (Alt + E)','任务信息显示任务']);
+  assert.deepEqual(actual,['登录','请输入账号',false,'注册账号','物品栏','输入中文Login','Login','Login','保存','Help','Inventory物品栏 (Alt + E)','任务信息显示任务']);
   assert.deepEqual(errors,[]);
   console.log('PASS Chrome • real asset server • mock GRF • login • dynamic UI • IME value • player/chat text • cleanup • patched bundle');
 }
