@@ -71,5 +71,9 @@ assert.equal(roNPC('Let me get on the ship!'),'让我上船吧！');
 assert.equal(roNPC('[ Kafra Employee ]'),'[ 卡普拉服务人员 ]');
 assert.equal(roZH.nameplates['Kafra Service'],'卡普拉服务');
 assert.equal(roZH.nameplates['Hugel Guide Granny'],'毁葛向导婆婆');
+// DeepSeek 第三批主城与商店功能 NPC 回归（含碎片跳过校验）
+assert.equal(roNPC('[Spectator]'),'[观众]');
+assert.equal(roNPC('s'),'s');
+assert.equal(roZH.nameplates['Pet Enthusiast'],'宠物爱好者');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
