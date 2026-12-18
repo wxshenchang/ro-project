@@ -40,6 +40,12 @@ def patch(source,data):
     # Translate at display boundaries, before NPC markup is rendered and after
     # decoding. Keep resources, protocol bytes, menu order and item stats intact.
     replacements={
+        # CharSelectV4 selects the slot on mousedown. Open empty slots on
+        # click, keeping double-click to connect only for existing characters.
+        'if(tl)tl.addEventListener("mousedown",genericCanvasDown(Ge))}a.querySelectorAll("canvas").forEach(a=>{a.addEventListener("dblclick",()=>{if(gl[ul])connect();else create()});cl.push(a.getContext("2d"))})':
+        'if(tl)tl.addEventListener("mousedown",genericCanvasDown(Ge))}a.querySelectorAll("canvas").forEach(a=>{'
+        'a.addEventListener("click",e=>{if(e.detail<=1&&a.id==="slot"+ul&&ul<fl&&!gl[ul])create()});'
+        'a.addEventListener("dblclick",()=>{if(gl[ul])connect()});cl.push(a.getContext("2d"))})',
         'fpslimit:-1,performanceMode:':'fpslimit:60,performanceMode:',
         'identifiedDisplayName:displayText(el),':'identifiedDisplayName:roZH.items[a]??displayText(el),',
         'SkillName:userStringDecoder.decode(tl,userCharpage),':'SkillName:roZH.skills[a]??userStringDecoder.decode(tl,userCharpage),',
