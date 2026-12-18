@@ -64,5 +64,12 @@ const cn13102 = roQuest(13102,{Title:'Spinning kick',Description:[]});
 assert.equal(cn13102.Title,'回旋踢');
 assert.equal(cn13102.Summary,'回旋踢');
 assert.deepEqual(cn13102.Description,['回旋踢']);
+// DeepSeek 第二批核心体验包回归：UI 属性、MsgStringTable、NPC 菜单选项、卡普拉与名牌
+assert.equal(roLabel('Item Search'),'物品搜索');
+assert.equal(roLabel('Failed to Connect to Server.'),'无法连接服务器。');
+assert.equal(roNPC('Let me get on the ship!'),'让我上船吧！');
+assert.equal(roNPC('[ Kafra Employee ]'),'[ 卡普拉服务人员 ]');
+assert.equal(roZH.nameplates['Kafra Service'],'卡普拉服务');
+assert.equal(roZH.nameplates['Hugel Guide Granny'],'毁葛向导婆婆');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
