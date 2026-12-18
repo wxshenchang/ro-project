@@ -1,18 +1,70 @@
 {
   "models": {
-    "chatgpt": ["gpt-6.3-astra", "gpt-6-luna"],
-    "agy": ["gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"]
+    "chatgpt": [
+      "gpt-6.3-astra",
+      "gpt-6-luna"
+    ],
+    "agy": [
+      "gemini-4-neon-high",
+      "gemini-4-neon-xhigh",
+      "gemini-4-hydrogen-medium",
+      "gemini-4-hydrogen-high"
+    ]
   },
   "roles": {
-    "00": ["项目集成", "gpt-6.3-astra"],
-    "01": ["服务端", "gpt-6.3-astra"],
-    "02": ["客户端", "gemini-4-neon-xhigh"],
-    "03": ["中文适配", "gemini-4-neon-high"],
-    "04": ["翻译", "gpt-6-luna"],
-    "05": ["游戏数据", "gemini-4-hydrogen-high"],
-    "06": ["假人", "gpt-6.3-astra"],
-    "07": ["运维", "gemini-4-neon-high"],
-    "08": ["测试", "gemini-4-hydrogen-medium"],
-    "09": ["交叉审核", "gpt-6.3-astra", "gemini-4-neon-xhigh"]
-  }
+    "00": [
+      "项目集成",
+      "gpt-6.3-astra",
+      "gemini-4-neon-xhigh"
+    ],
+    "01": [
+      "服务端",
+      "gpt-6.3-astra",
+      "gemini-4-neon-high"
+    ],
+    "02": [
+      "客户端",
+      "gpt-6.3-astra",
+      "gemini-4-neon-xhigh"
+    ],
+    "03": [
+      "中文适配",
+      "gpt-6.3-astra",
+      "gemini-4-neon-high"
+    ],
+    "04": [
+      "翻译",
+      "gpt-6-luna",
+      "gemini-4-hydrogen-high"
+    ],
+    "05": [
+      "游戏数据",
+      "gpt-6-luna",
+      "gemini-4-hydrogen-high"
+    ],
+    "06": [
+      "假人",
+      "gpt-6.3-astra",
+      "gemini-4-neon-high"
+    ],
+    "07": [
+      "运维",
+      "gpt-6.3-astra",
+      "gemini-4-neon-high"
+    ],
+    "08": [
+      "测试",
+      "gpt-6-luna",
+      "gemini-4-hydrogen-medium"
+    ],
+    "09": [
+      "交叉审核",
+      "gpt-6.3-astra",
+      "gemini-4-neon-xhigh"
+    ]
+  },
+  "rotation": [
+    "chatgpt",
+    "agy"
+  ]
 }

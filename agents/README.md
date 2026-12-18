@@ -1,11 +1,16 @@
-# 任务调度
+# Codex 与 AGY 轮流开发
 
-策略由 policy.json 定义。岗位号保留两位。各岗的只读 CLI 使用独立工作树，主会话负责审核和合并产物。按需创建 `.worktrees/ro-XX`，每个任务使用独立分支。客户端和数据任务分别写入各自分支，部署、凭据和线上操作只由总负责人处理。
+项目只设两个开发席位。首次由 Codex 接任务，下一单交给 AGY，之后按任务交替。原来的 00 至 09 是岗位分类，每个岗位都有两边对应的固定型号，见 policy.json。Codex 使用 Astra 6.3 或 Luna 6，AGY 使用 Neon 或 Hydrogen。
+
+在主工作区运行以下命令。查看轮次不会消耗模型额度。
 
 ```bash
-printf '%s\n' '仅审核以下已脱敏的测试方案，不调用工具。' | python3 agents/dispatch.py 08 gemini-4-hydrogen-medium
+python3 agents/dispatch.py --status
+python3 agents/dispatch.py 08 --status
+printf '%s\n' '请根据以下脱敏的改动整理回归测试用例……' | python3 agents/dispatch.py 08
 ```
 
-调度器先检查岗位和指定型号，最多同时运行四个命令，同一岗位只允许一个进程。未授权型号、服务不可用或工具权限被拒均不自动回退。禁止在输入中提供密钥、真实玩家信息和游戏资源。日志只保留模型、岗位、时间和结果，位于 runtime/logs/dispatch.jsonl。上游返回型号时会比对，不返回则只记录指定型号。默认不创建长驻智能体。
-
-历史任务状态与实际分工见 [进度记录](../progress/README.md)。
+- 同一时间只运行一单，后来的调用等待项目锁，拿到锁后才确定平台。可选第二个参数只能核对本轮型号，不能强制插队。
+- 轮次保存在 runtime/logs/rotation.json。实际发起的命令即使超时、失败或触发限额，也会交棒，不会自动把同一份任务再发一次。空任务、错误型号或 CLI 未能启动不占轮次。日志在 runtime/logs/dispatch.jsonl，不保存提示词和回答。
+- 两边沿用只读候选方案模式，由主会话复核并集成。接手时提供已脱敏的最新变更与待验证项。工作树分别是 .worktrees/codex 和 .worktrees/agy。新克隆可用 `git worktree add -b worker/codex .worktrees/codex main` 和 `git worktree add -b worker/agy .worktrees/agy main` 创建。后续在工作树干净且上轮已集成时，用 `git -C .worktrees/codex merge --ff-only main` 同步，AGY 同理。
+- 按任务轮换不会读取服务商剩余额度，也无法保证五小时内不触发限额。直接使用平台或当前主会话的消耗不受脚本控制。不要将密钥、玩家信息或商业资源作为任务输入。
