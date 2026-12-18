@@ -1,6 +1,6 @@
 # RO 简体中文亲友服
 
-目前只开放本机管理。Renewal 服务端已在 Ubuntu 上运行，浏览器游玩仍缺少有权使用的游戏资源。没有启用局域网入口或公网映射。不要把管理地址、账户文件或备份发到群里。
+Renewal 服务端与简中浏览器客户端已在 Ubuntu 上运行。本机通过 http://127.0.0.1:3338/ 打开游戏。没有启用局域网入口或公网映射。不要把管理地址、账户文件或备份发到群里。
 
 ## 查看当前状态
 
@@ -17,7 +17,7 @@ systemctl list-timers ro-backup.timer
 
 ## 游戏资源与联机
 
-1. 仅导入允许在此环境使用的资源。可把客户端存放在 `runtime/assets/` 或其他长期可读目录。主文件为 data.grf，可选 rdata.grf、official_data.grf、BGM。资源仅按路径引用，导入后不要移走。
+1. 本机已导入用户提供的 kRO data.grf，日常启动无需重复导入。更换资源时仅导入允许在此环境使用的资源。可把客户端存放在 `runtime/assets/` 或其他长期可读目录。主文件为 data.grf，可选 rdata.grf、official_data.grf、BGM。资源仅按路径引用，导入后不要移走。
 2. 执行 `./tools/import-assets runtime/assets` 检查索引和起始地图。检查通过且处于维护时段时，用 `./tools/import-assets runtime/assets --apply` 停服、应用配置并验证本机资源服务。配置失败时脚本恢复原设置并重新启动。格式检查无法证明资源完整、兼容或具有使用授权。
 3. 先在本机用 Chrome 打开 http://127.0.0.1:3338/ ，创建账号对应的角色，验证新手船、任务、存档和中文。该地址在缺少资源时不会监听。检查 `./tools/stack hosting-check` 的账号安全检查，确认无默认密码。
 4. 完成本机验收后按 [联机步骤](docs/network.md) 部署局域网与公网。用 [Windows 实机用例](tests/windows.json) 分别检查 Win10、Win11 上的 Edge 和 Chrome。新用户默认帧率上限为 60，已有用户的画面设置保留。上限不保证在所有显卡上都能达到。
