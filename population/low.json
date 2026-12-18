@@ -1,0 +1,5 @@
+{
+  "population_enable": true,
+  "population_max": 100,
+  "population_density": 25
+}
