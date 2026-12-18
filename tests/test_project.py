@@ -85,5 +85,11 @@ assert.equal(roZH.items['4001'],'波利卡片');
 assert.equal(roZH.items['984'],'神之金属');
 assert.equal(roZH.items['985'],'铝');
 assert.equal(roNPC('[Airship Crew]'),'[飞空艇船员]');
+// 第四批全职业转职 NPC、名牌与任务三字段回归
+assert.equal(roNPC('[Father Mareusis]'),'[马鲁西斯神父]');
+assert.equal(roZH.nameplates['Job Repair'],'转职修复');
+const cn70250 = roQuest(70250,{Title:'Raffle Cool Time',Description:[]});
+assert.equal(cn70250.Title,'抽奖冷却');
+assert.equal(cn70250.Summary,'等待计时结束');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
