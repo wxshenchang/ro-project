@@ -80,5 +80,10 @@ assert.equal(roZH.maps['hugel'],'田园小镇毁葛');
 assert.equal(roZH.maps['xmas'],'雪之村姜饼城');
 assert.equal(roZH.skills['526'],'投掷赞尼');
 assert.equal(roZH.monsters['1039'],'巴风特');
+// 第六批全量物品与常用公共 NPC 回归
+assert.equal(roZH.items['4001'],'波利卡片');
+assert.equal(roZH.items['984'],'神之金属');
+assert.equal(roZH.items['985'],'铝');
+assert.equal(roNPC('[Airship Crew]'),'[飞空艇船员]');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
