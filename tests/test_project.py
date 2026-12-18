@@ -40,5 +40,29 @@ assert.equal(roLabel('toString'),'toString');
 assert.equal(roLabel('Inventory'),'物品栏');
 assert.equal(roNPC('I am $&!'),'我叫$&！');
 assert.equal(roNPC('I am <player>!'),'I am <player>!');
+// DeepSeek 第一批简中词库回归：UI、含导航标签的 NPC 句子、名牌与任务三字段
+assert.equal(roLabel('Base Lv.'),'基本等级');
+assert.equal(roLabel('HP.'),'HP.');
+assert.equal(roLabel('SP.'),'SP.');
+assert.equal(roLabel('Read'),'阅读');
+assert.equal(roLabel('Auto Read'),'自动阅读');
+assert.equal(roLabel('__unmatched_ui_key__'),'__unmatched_ui_key__');
+assert.equal(
+  roNPC('<NAVI>[Battle Trainer Subino]<INFO>iz_ac01,59,83</INFO></NAVI> will give you several battle missions.'),
+  '<NAVI>[战斗教官苏比诺]<INFO>iz_ac01,59,83</INFO></NAVI>会给你几项战斗任务。'
+);
+assert.equal(roZH.nameplates['Tutorial Instructor'],'教程教官');
+assert.equal(roZH.nameplates['[Swordman Classroom]'],'[剑士教室]');
+const q2293 = {Title:"Adventurer's Companion",RewardEXP:456,NpcPosX:45,Description:[]};
+const cn2293 = roQuest(2293,q2293);
+assert.equal(cn2293.Title,'冒险者的伙伴');
+assert.equal(cn2293.Summary,'与资深冒险者交谈');
+assert.deepEqual(cn2293.Description,['在克里图拉学院与<NAVI>[资深冒险者]<INFO>iz_ac01.gat,45,80,0,101,0</INFO></NAVI>交谈。']);
+assert.equal(cn2293.RewardEXP,456);
+assert.equal(cn2293.NpcPosX,45);
+const cn13102 = roQuest(13102,{Title:'Spinning kick',Description:[]});
+assert.equal(cn13102.Title,'回旋踢');
+assert.equal(cn13102.Summary,'回旋踢');
+assert.deepEqual(cn13102.Description,['回旋踢']);
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
