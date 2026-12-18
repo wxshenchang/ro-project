@@ -96,5 +96,7 @@ assert.equal(
   roNPC('The Assassin and Rogue Guilds share the same root. Of course, we cooperate with each other.'),
   '刺客公会和流氓公会同出一源。当然，我们彼此合作。'
 );
+assert.equal(roZH.nameplates['Captain of the Guard'],'卫队长');
+assert.equal(roNPC('Master Varmundt is not detected within the network.'),'网络范围内未检测到霸肋门德大人。');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)

@@ -6,9 +6,9 @@
 
 - **已上线主干基线**：`17683c3`（及本交接文档提交）
 - **线上服务状态**：`ro-world.service`、`ro-register.service`、`nginx` 均为 `active`，`ragnarok-db / login / char / map` 全部 `Up`；`node tests/browser.cjs` 全通过。
-- **当前已安装生效的简体中文词库（共 96,629 条）**：
+- **当前已合入 `main` 的简体中文词库（共 96,907 条，第 1～7 批已 100% 完整合入）**：
 
-| 词库类别 | 已上线条数 | 覆盖说明 |
+| 词库类别 | 已合入条数 | 覆盖说明 |
 |---|---:|---|
 | `ui` | 4,135 | 客户端界面 HTML、属性提示、Renewal `msgstringtable.txt`（~100%） |
 | `items` | 29,356 | 全游戏物品名称（100%） |
@@ -16,8 +16,8 @@
 | `skills` | 1,720 | 全游戏技能名称（100%） |
 | `maps` | 1,198 | 全游戏地图名称（100%） |
 | `quests` | 10,505 | 全游戏任务面板三字段（94.7%） |
-| `npc` | 44,838 | 新手/学院/乐园团/卡普拉/向导/Renewal 主城/商店/全职业转职/公共 NPC/回忆副本/经典主城 |
-| `nameplates` | 2,128 | 上述全部区域的干净中文名牌 |
+| `npc` | 44,917 | 新手/学院/乐园团/卡普拉/向导/Renewal 主城/商店/全职业转职/公共 NPC/回忆副本/经典主城 |
+| `nameplates` | 2,327 | 上述全部区域的干净中文名牌（含第 7 批全部 1,126 条） |
 
 - **已同步上线的功能（保留勿破坏）**：
   - 邀请码自助注册服务：`tools/register_server.py`（`ro-register.service`，回环 `127.0.0.1:3340`，配置在未入库的 `runtime/register.json`，不停服 PBKDF2-HMAC-SHA256 秒级写入 `login` 表）+ 登录页「注册账号」入口（`client/ro-zh-cn/client/login.js`）。
@@ -38,11 +38,8 @@
 
 ## 三、待办任务 2：集中清零遗留项清单
 
-- **遗留清单位置**：`/srv/ro-project/.worktrees/agy/runtime/backlog-leftovers.json`（当前共 **279 条**）：
-  - 第 3 批：1 条（`re_merchants-3859` 单字母脚本拼接碎片 `s`，保持不收录即可）
-  - 第 7 批名牌：199 条中英混杂名牌（如 `Summon Device`、`Main Computer`、`Backup Generator`、`Captain of the Guard`、`Chief of Staff` 等）→ 重译为自然简体中文后追加进 `localization/nameplates.json`
-  - 第 7 批副本对白：79 条中英混杂机翻句（集中在 `instances-061.json` 附近）→ 重译为自然简体中文并核对控制标记后合入 `localization/npc/deepseek-07.json`
-- 第 8 批中如有新增跳过/异常项，也一并归入该清单后集中重译清零。
+- **遗留清单位置**：`/srv/ro-project/.worktrees/agy/runtime/backlog-leftovers.json`（第 7 批 278 条混杂项已全部重译合入清零；当前仅剩第 3 批 1 条单字母脚本碎片 `re_merchants-3859` `s`，保持不收录即可）。
+- 第 8 批中如有新增跳过/异常项，一并归入该清单后集中重译清零。
 
 ## 四、待办任务 3：排查并启用假人中文 Mod（`client/ro-population-zh`）
 
