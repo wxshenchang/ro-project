@@ -96,7 +96,11 @@ def patch(source,data):
         'Map_default=Preferences.get("Map",{fog:true,lightmap:true,smoothlight:1,effect:true,mineffect:false,miss:true,aura:1,footprintmine:false,showname:true},1.1)':
         'Map_default=Preferences.get("Map",{fog:false,lightmap:true,smoothlight:1,effect:true,mineffect:false,miss:true,aura:1,footprintmine:false,showname:true},1.2)',
         'sl.setQuestList=function setQuestList(a){rl=a;':
-        'window._roQuestListRef=()=>rl;sl.setQuestList=function setQuestList(a){rl=a;',
+        'sl.setQuestList=function setQuestList(a){window._roQuestListRef=()=>rl;rl=a;',
+        'sl.addQuest=function addQuest(a,Ge){rl[Ge]=a;':
+        'sl.addQuest=function addQuest(a,Ge){window._roQuestListRef=()=>rl;rl[Ge]=a;',
+        'Navigation.setNaviInfo=function setNaviInfo(a,Ge){const tl=a.split(",");if(tl.length<3)return;':
+        'Navigation.setNaviInfo=function setNaviInfo(a,Ge){const tl=a.split(",");if(tl.length<3)return;const _nr=Navigation.getRoot();if(_nr){const _w=_nr.querySelector(".search-workspace"),_ac=_nr.querySelector(".search-actions"),_mc=_nr.querySelector(".map-container");if(_w)_w.style.display="none";if(_ac)_ac.style.display="none";if(_mc)_mc.style.display="flex";}',
         'Object.defineProperty(window,"roClientDiagnostics",{configurable:true,value:Object.freeze({snapshot:ExtensionRuntime_default.snapshot,lifecycle:ExtensionRuntime_default.diagnostics})})':
         'Object.defineProperty(window,"roClientDiagnostics",{configurable:true,value:Object.freeze({snapshot:ExtensionRuntime_default.snapshot,lifecycle:ExtensionRuntime_default.diagnostics})});Object.defineProperty(window,"roAutoHuntBridge",{configurable:true,value:roAutoHuntCreateBridge({Session:SessionStorage_default,EntityManager:EntityManager,PathFinding:PathFinding_default,UIManager:UIManager,SkillTargetSelection:SkillTargetSelection_default,Network:Network,PACKET:PACKET,PacketVerManager:PacketVerManager_default,DB:DB,Camera:Camera,isFriendly:isFriendly,inputState:inputState,ExtensionRuntime:ExtensionRuntime_default})});Object.defineProperty(window,"roQuestBridge",{configurable:true,value:roQuestCreateBridge({Session:SessionStorage_default,UIManager:UIManager,MapRenderer:MapRenderer,Camera:Camera,getQuestList:()=>window._roQuestListRef?window._roQuestListRef():null})})',
     }
