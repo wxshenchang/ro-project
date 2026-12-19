@@ -36,6 +36,13 @@ def catalogs():
     for key,entry in data['quests'].items():
         if not key.isdecimal() or not isinstance(entry,list) or len(entry)!=3 or not all(isinstance(x,str) and x.strip() for x in entry):
             raise ValueError('任务词条格式无效 '+key)
+    signs=read(LOC/'maps/signs.json')
+    if signs['titles'].keys()-data['maps'].keys():
+        raise ValueError('地图横幅缺少地图 ID')
+    for group in ('titles','subtitles'):
+        if any(not key.strip() or not re.search('[一-鿿]',value) for key,value in signs[group].items()):
+            raise ValueError('无效地图横幅 '+group)
+    data['mapSigns']=signs
     return data
 
 def patch(source,data):
@@ -65,6 +72,8 @@ def patch(source,data):
         'SkillName:userStringDecoder.decode(tl,userCharpage),':'SkillName:roZH.skills[a]??userStringDecoder.decode(tl,userCharpage),',
         'static getSkillName(a){return ':'static getSkillName(a){if(roZH.skills[a])return roZH.skills[a];return ',
         'static getMonsterName(a){return ':'static getMonsterName(a){if(roZH.monsters[a])return roZH.monsters[a];return ',
+        'static getMapInfo(a){return MapInfo[a]||null}':
+        'static getMapInfo(a){return roMapInfo(a,MapInfo[a]||null)}',
         'static getMapName(a,Ge){':'static getMapName(a,Ge){const cn=roZH.maps[String(a).split(".")[0]];if(typeof cn==="string")return cn;',
         'function onGlobalAnnounce(a){':'function onGlobalAnnounce(a){a.msg=roNPC(a.msg);',
         'function onEntityTalkColor(a){':'function onEntityTalkColor(a){a.msg=roNPC(a.msg);',

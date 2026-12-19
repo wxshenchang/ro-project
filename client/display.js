@@ -33,3 +33,23 @@ function roAidBox(text) {
       .replace("Caution - Items may be lost if you've exceeded the weight or carrying amount when you open the box!", '注意：开启时若负重或物品数量超限，物品可能丢失！');
   }).join('\n');
 }
+
+// The entrance banner uses signName, while the world map reads displayName.
+// Return a view so the upstream map table remains available to other consumers.
+function roMapInfo(file, info) {
+  if (!info || typeof file !== 'string') return info;
+  const id = file.replace(/\.(rsw|gat)$/i, '');
+  if (!Object.hasOwn(roZH.maps, id)) return info;
+  const displayName = roZH.maps[id];
+  const sign = info.signName || (info.notifyEnter ? {} : null);
+  if (!sign) return {...info, displayName};
+  const {titles, subtitles} = roZH.mapSigns;
+  const title = titles[id] || displayName;
+  const sub = sign.subTitle?.trim();
+  let subTitle = sub && Object.hasOwn(subtitles, sub) ? subtitles[sub] : sign.subTitle;
+  if (sub && !sign.mainTitle && sub === info.displayName) subTitle = displayName;
+  if (id === 'izlude' && sub) subTitle = '卢恩·米德加尔特王国·普隆德拉卫星城';
+  const mainTitle = sign.mainTitle || (info.notifyEnter && !sub) ? title : sign.mainTitle;
+  if (mainTitle && mainTitle === subTitle) subTitle = '';
+  return {...info, displayName, signName: {...sign, mainTitle, subTitle}};
+}
