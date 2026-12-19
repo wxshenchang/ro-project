@@ -473,12 +473,44 @@ class RegistrationService:
         }
 
 
+JOB_NAMES_ZH = {
+    0: '初心者', 1: '剑士', 2: '魔法师', 3: '弓箭手', 4: '服事', 5: '商人', 6: '盗贼',
+    7: '骑士', 8: '牧师', 9: '巫师', 10: '铁匠', 11: '猎人', 12: '刺客',
+    14: '十字军', 15: '武僧', 16: '贤者', 17: '流氓', 18: '炼金术师', 19: '吟游诗人', 20: '舞娘',
+    23: '超级初心者', 24: '枪手', 25: '忍者',
+    4001: '进阶初心者', 4002: '进阶剑士', 4003: '进阶魔法师', 4004: '进阶弓箭手', 4005: '进阶服事', 4006: '进阶商人', 4007: '进阶盗贼',
+    4008: '骑士领主', 4009: '神官', 4010: '超魔导士', 4011: '神工匠', 4012: '神射手', 4013: '十字刺客',
+    4015: '圣殿十字军', 4016: '武术宗师', 4017: '智者', 4018: '神行太保', 4019: '创造者', 4020: '搞笑艺人', 4021: '冷艳舞姬',
+    4046: '跆拳少年/少女', 4047: '拳圣', 4049: '悟灵士',
+    4054: '卢恩骑士', 4055: '咒术士', 4056: '游侠', 4057: '大主教', 4058: '机匠', 4059: '十字斩首者',
+    4060: '卢恩骑士', 4061: '咒术士', 4062: '游侠', 4063: '大主教', 4064: '机匠', 4065: '十字斩首者',
+    4066: '皇家禁卫军', 4067: '元素使', 4068: '宫廷乐师', 4069: '漫游舞者', 4070: '修罗', 4071: '基因学者', 4072: '魅影追踪者',
+    4073: '皇家禁卫军', 4074: '元素使', 4075: '宫廷乐师', 4076: '漫游舞者', 4077: '修罗', 4078: '基因学者', 4079: '魅影追踪者',
+    4190: '极限超级初心者', 4211: '影狼', 4212: '胧', 4215: '反叛者', 4218: '召唤师(喵族)',
+    4239: '星帝', 4240: '猎灵士',
+    4252: '龙爵', 4253: '迈斯特', 4254: '暗影十字', 4255: '大法师', 4256: '枢机主教', 4257: '风鹰',
+    4258: '帝国卫队', 4259: '生物学家', 4260: '深渊追猎者', 4261: '元素大师', 4262: '审判官', 4263: '吟游诗人', 4264: '乐舞者',
+    4302: '天帝', 4303: '魂禁师', 4304: '不知火', 4305: '蜃气楼', 4306: '夜行者', 4307: '超凡初心者', 4308: '灵魂召唤师',
+}
+
+
 class CashPointsAdminService:
-    """Loopback admin helper for querying & adjusting #CASHPOINTS via ragnarok-db."""
+    """Loopback admin helper for querying & adjusting #CASHPOINTS and GM status via ragnarok-db."""
 
     def __init__(self, world_dir: Path | None = None):
         self.world_dir = world_dir or (ROOT / 'runtime/world')
         self._lock = threading.Lock()
+        self._maps_zh = None
+
+    def _map_name(self, map_id: str) -> str:
+        if self._maps_zh is None:
+            try:
+                p = ROOT / 'localization/maps/zh-CN.json'
+                self._maps_zh = json.loads(p.read_text(encoding='utf-8')) if p.is_file() else {}
+            except Exception:
+                self._maps_zh = {}
+        key = str(map_id or '').replace('.rsw', '').replace('.gat', '').lower()
+        return self._maps_zh.get(key) or key
 
     def _run_sql(self, sql: str) -> str:
         env = os.environ.copy()
@@ -529,7 +561,8 @@ class CashPointsAdminService:
                     "WHERE t.status = 0 AND t.id <= r.value;"
                 )
                 acc_out = self._run_sql(
-                    "SELECT l.account_id, l.userid, l.group_id, "
+                    "SELECT l.account_id, l.userid, l.group_id, l.state, "
+                    "COALESCE(l.lastlogin, ''), l.logincount, "
                     "COALESCE(a.value, 0) AS cash_points, "
                     "COALESCE((SELECT SUM(t.delta) FROM ro_cash_topup t WHERE t.account_id = l.account_id AND t.status = 0), 0) AS pending_delta, "
                     "COALESCE((SELECT MAX(c.online) FROM `char` c WHERE c.account_id = l.account_id), 0) AS is_online, "
@@ -539,6 +572,18 @@ class CashPointsAdminService:
                     "WHERE l.account_id >= 2000000 "
                     "ORDER BY l.account_id ASC;"
                 )
+                char_out = self._run_sql(
+                    "SELECT c.char_id, c.account_id, c.char_num, c.name, c.class, "
+                    "c.base_level, c.job_level, c.zeny, c.hp, c.max_hp, c.sp, c.max_sp, "
+                    "c.str, c.agi, c.vit, c.`int`, c.dex, c.luk, "
+                    "c.last_map, c.last_x, c.last_y, c.online, c.inventory_slots, "
+                    "COALESCE(g.name, ''), COALESCE(p.name, ''), COALESCE(c.last_login, '') "
+                    "FROM `char` c "
+                    "LEFT JOIN guild g ON g.guild_id = c.guild_id "
+                    "LEFT JOIN party p ON p.party_id = c.party_id "
+                    "WHERE c.account_id >= 2000000 "
+                    "ORDER BY c.account_id ASC, c.char_num ASC;"
+                )
                 log_out = self._run_sql(
                     "SELECT t.id, t.account_id, COALESCE(l.userid, ''), t.delta, t.note, t.status, t.created_at, COALESCE(t.applied_at, '') "
                     "FROM ro_cash_topup t LEFT JOIN login l ON l.account_id = t.account_id "
@@ -547,19 +592,60 @@ class CashPointsAdminService:
             except Exception as exc:
                 return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': f'数据库查询失败：{exc}'}
 
+        chars_by_acc: dict[int, list[dict]] = {}
+        for line in char_out.splitlines():
+            p = line.split('\t')
+            if len(p) < 26:
+                continue
+            aid = int(p[1])
+            cls_id = int(p[4])
+            mp = p[18]
+            chars_by_acc.setdefault(aid, []).append({
+                'char_id': int(p[0]),
+                'slot': int(p[2]),
+                'name': p[3],
+                'class_id': cls_id,
+                'job_name': JOB_NAMES_ZH.get(cls_id, f'职业#{cls_id}'),
+                'base_level': int(p[5]),
+                'job_level': int(p[6]),
+                'zeny': int(p[7]),
+                'hp': int(p[8]),
+                'max_hp': int(p[9]),
+                'sp': int(p[10]),
+                'max_sp': int(p[11]),
+                'stats': {
+                    'str': int(p[12]), 'agi': int(p[13]), 'vit': int(p[14]),
+                    'int': int(p[15]), 'dex': int(p[16]), 'luk': int(p[17]),
+                },
+                'map': mp,
+                'map_name': self._map_name(mp),
+                'x': int(p[19]),
+                'y': int(p[20]),
+                'online': p[21] == '1',
+                'inventory_slots': int(p[22]),
+                'guild': p[23],
+                'party': p[24],
+                'last_login': p[25],
+            })
+
         accounts = []
         for line in acc_out.splitlines():
             parts = line.split('\t')
-            if len(parts) < 7:
+            if len(parts) < 10:
                 continue
+            aid = int(parts[0])
             accounts.append({
-                'account_id': int(parts[0]),
+                'account_id': aid,
                 'userid': parts[1],
                 'group_id': int(parts[2]),
-                'cash_points': int(parts[3]),
-                'pending_delta': int(parts[4]),
-                'online': parts[5] == '1',
-                'chars': parts[6],
+                'state': int(parts[3]),
+                'last_login': parts[4],
+                'login_count': int(parts[5]),
+                'cash_points': int(parts[6]),
+                'pending_delta': int(parts[7]),
+                'online': parts[8] == '1',
+                'chars': parts[9],
+                'characters': chars_by_acc.get(aid, []),
             })
         logs = []
         for line in log_out.splitlines():
