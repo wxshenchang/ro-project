@@ -103,6 +103,26 @@ OnCmd:
 		end;
 	}
 
+	if (.@op$ == "avail") {
+		.@csv$ = .@atcmd_parameters$[2];
+		if (.@csv$ == "") {
+			dispbottom "@@reply " + .@req$ + " 1/1 ok:";
+			end;
+		}
+		.@n = explode(.@ids$, .@csv$, ",");
+		if (.@n > 40) .@n = 40;
+		.@out$ = "";
+		for (.@i = 0; .@i < .@n; .@i++) {
+			.@qid = atoi(.@ids$[.@i]);
+			if (.@qid > 0 && isbegin_quest(.@qid) == 0) {
+				if (.@out$ != "") .@out$ += ",";
+				.@out$ += .@qid;
+			}
+		}
+		dispbottom "@@reply " + .@req$ + " 1/1 ok:" + .@out$;
+		end;
+	}
+
 	dispbottom "@@reply " + .@req$ + " 1/1 err:unknown";
 	end;
 }

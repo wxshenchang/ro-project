@@ -73,6 +73,87 @@ export function sortQuestsForDisplay(quests, currentMap = '') {
     });
 }
 
+export const AVAIL_CATEGORIES = [
+    { id: 0, label: '全部' },
+    { id: 1, label: '新手学院' },
+    { id: 2, label: '乐园团' },
+    { id: 3, label: '主线' },
+    { id: 4, label: '支线' },
+];
+
+/**
+ * Pure helper: filter and rank startable quests for the player's current level,
+ * excluding any quest already in the player's quest log or confirmed completed by server.
+ */
+export function filterAvailableQuests(
+    allAvail,
+    activeQuests,
+    playerLv = 1,
+    catFilter = 0,
+    keyword = '',
+    currentMap = '',
+    serverStatusMap = null
+) {
+    const lv = Math.max(1, Number(playerLv) || 1);
+    const cat = Number(catFilter) || 0;
+    const kw = String(keyword || '').trim().toLowerCase();
+    const cur = String(currentMap || '').toLowerCase();
+
+    const activeIds = new Set();
+    for (const q of activeQuests || []) {
+        if (q && q.id != null) activeIds.add(Number(q.id));
+    }
+
+    const isFit = (q) => q.minLv <= lv && (q.maxLv === 0 || lv <= q.maxLv);
+
+    const out = [];
+    for (const q of allAvail || []) {
+        if (!q || activeIds.has(Number(q.id))) continue;
+        if (serverStatusMap && serverStatusMap.get(Number(q.id)) === false) continue;
+        if (cat > 0 && q.cat !== cat) continue;
+
+        if (kw) {
+            const hay = [q.title, q.summary, q.npc?.name, q.npc?.mapName, q.npc?.map]
+                .filter(Boolean).join(' ').toLowerCase();
+            if (!hay.includes(kw)) continue;
+        } else if (cat === 0) {
+            // In "全部" without keyword, focus on level-appropriate quests (within +5 levels)
+            if (q.minLv > lv + 5) continue;
+            if (q.maxLv > 0 && lv > q.maxLv + 10) continue;
+        }
+
+        out.push(q);
+    }
+
+    const catOrder = lv <= 20 ? { 1: 0, 2: 1, 3: 2, 4: 3 } : { 2: 0, 3: 1, 4: 2, 1: 3 };
+    out.sort((a, b) => {
+        const aFit = isFit(a) ? 1 : 0;
+        const bFit = isFit(b) ? 1 : 0;
+        if (aFit !== bFit) return bFit - aFit;
+
+        const aHere = cur && a.npc?.map === cur ? 1 : 0;
+        const bHere = cur && b.npc?.map === cur ? 1 : 0;
+        if (aHere !== bHere) return bHere - aHere;
+
+        if (lv <= 20) {
+            const ao = catOrder[a.cat] ?? 9;
+            const bo = catOrder[b.cat] ?? 9;
+            if (ao !== bo) return ao - bo;
+            if (a.minLv !== b.minLv) return a.minLv - b.minLv;
+        } else {
+            // Prefer quests whose minLv is closest to current player level (higher minLv first when <= lv)
+            const aDist = a.minLv <= lv ? (lv - a.minLv) : (a.minLv - lv + 200);
+            const bDist = b.minLv <= lv ? (lv - b.minLv) : (b.minLv - lv + 200);
+            if (aDist !== bDist) return aDist - bDist;
+            const ao = catOrder[a.cat] ?? 9;
+            const bo = catOrder[b.cat] ?? 9;
+            if (ao !== bo) return ao - bo;
+        }
+        return a.id - b.id;
+    });
+    return out;
+}
+
 const STYLE = `
 :host {
     position: fixed;
@@ -244,6 +325,42 @@ const STYLE = `
 .tag.here { background: #d6eaf8; color: #1b4f72; }
 .tag.chain { background: #fdebd0; color: #9c640c; }
 .tag.solo { background: #d5f5e3; color: #196f3d; }
+.tag.lv { background: #ede7f6; color: #4527a0; }
+.tag.cat1 { background: #e8f5e9; color: #1b5e20; }
+.tag.cat2 { background: #e3f2fd; color: #0d47a1; }
+.tag.cat3 { background: #fff3e0; color: #e65100; }
+.tag.cat4 { background: #f3e5f5; color: #6a1b9a; }
+.cat-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 10px;
+    background: #faf3e1;
+    border-bottom: 1px solid #eadec2;
+}
+.cat-bar.hidden { display: none; }
+.cat-pill {
+    border: 1px solid #c5b595;
+    background: #fffdf7;
+    color: #5c4e36;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font: 600 11px inherit;
+    cursor: pointer;
+}
+.cat-pill:hover { background: #efe4ca; }
+.cat-pill.active {
+    background: #1f4e8c;
+    border-color: #1f4e8c;
+    color: #fff;
+}
+.lv-badge {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: #5c4e36;
+}
 .card-summary { font-size: 12px; color: #4d4230; }
 .card-desc {
     font-size: 11px;
@@ -372,8 +489,11 @@ export default function init(parameters, api) {
 
     let inGame = false;
     let panelOpen = false;
-    let activeTab = 'quests'; // 'quests' | 'clean'
+    let activeTab = 'quests'; // 'quests' | 'avail' | 'clean'
     let filterText = '';
+    let availCat = 0; // 0=全部, 1=新手学院, 2=乐园团, 3=主线, 4=支线
+    let availStatus = new Map(); // qid -> true (unstarted) | false (started/completed)
+    let availChecking = false;
     let pendingConfirm = null; // { qid, op: 'complete'|'erase', warn }
     let selectedCleanIds = new Set();
     let toastTimer = null;
@@ -394,12 +514,14 @@ export default function init(parameters, api) {
             </div>
         </div>
         <div class="tabs">
-            <button class="tab active" id="tabQuests">进行中任务 (0)</button>
-            <button class="tab" id="tabClean">清理无用道具 (0)</button>
+            <button class="tab active" id="tabQuests">进行中 (0)</button>
+            <button class="tab" id="tabAvail">可接任务</button>
+            <button class="tab" id="tabClean">清理道具 (0)</button>
         </div>
         <div class="toolbar" id="searchBar">
             <input id="searchInput" type="search" placeholder="筛选任务名称、交付 NPC 或地图…" autocomplete="off">
         </div>
+        <div class="cat-bar hidden" id="catBar"></div>
         <div class="toast hidden" id="toast"></div>
         <div class="list" id="contentList"></div>
         <div class="clean-footer" id="footerArea"></div>
@@ -500,6 +622,31 @@ export default function init(parameters, api) {
         }
     };
 
+    const checkAvailBatch = async (candidates) => {
+        if (availChecking || !inGame) return;
+        const unchecked = candidates.filter((q) => !availStatus.has(q.id)).slice(0, 40);
+        if (!unchecked.length) return;
+        availChecking = true;
+        try {
+            const ids = unchecked.map((q) => q.id);
+            const reply = await api.server.request('roquest', `avail ${ids.join(',')}`);
+            const str = String(reply || '');
+            if (str.startsWith('ok:')) {
+                const openSet = new Set(
+                    str.slice(3).split(',').map((s) => Number(s)).filter((n) => n > 0)
+                );
+                for (const id of ids) {
+                    availStatus.set(id, openSet.has(id));
+                }
+            }
+        } catch {
+            // Leave unchecked on transient timeout; user can still see level-matched candidates
+        } finally {
+            availChecking = false;
+            if (panelOpen && activeTab === 'avail') render();
+        }
+    };
+
     const render = () => {
         const launcher = $('launcher');
         launcher.classList.toggle('hidden', !inGame);
@@ -512,11 +659,17 @@ export default function init(parameters, api) {
         const obsolete = findObsoleteQuestItems(quests, inv, qi);
 
         $('launcherCount').textContent = String(activeCount);
-        $('tabQuests').textContent = `进行中任务 (${activeCount})`;
-        $('tabClean').textContent = `清理无用道具 (${obsolete.length})`;
+        $('tabQuests').textContent = `进行中 (${activeCount})`;
+        $('tabAvail').textContent = '可接任务';
+        $('tabClean').textContent = `清理道具 (${obsolete.length})`;
         $('tabQuests').classList.toggle('active', activeTab === 'quests');
+        $('tabAvail').classList.toggle('active', activeTab === 'avail');
         $('tabClean').classList.toggle('active', activeTab === 'clean');
-        $('searchBar').style.display = activeTab === 'quests' ? 'flex' : 'none';
+        $('searchBar').style.display = (activeTab === 'quests' || activeTab === 'avail') ? 'flex' : 'none';
+        $('searchInput').placeholder = activeTab === 'avail'
+            ? '筛选可接任务名称、接取 NPC 或地图…'
+            : '筛选任务名称、交付 NPC 或地图…';
+        $('catBar').classList.toggle('hidden', activeTab !== 'avail');
 
         if (!panelOpen) return;
 
@@ -763,7 +916,114 @@ export default function init(parameters, api) {
 
             const tip = document.createElement('div');
             tip.className = 'foot-tip';
-            tip.textContent = '提示：原版 Alt+U 任务窗口也已同步补全交付 NPC 与寻路链接。想拿完整任务经验/装备奖励请点「🚀 直达NPC」对话交付（快捷键 Alt+J）。';
+            tip.textContent = '提示：原版 Alt+U 任务窗口保留原版中文描述方便核对。想拿完整任务经验/装备奖励请点「🚀 直达NPC」对话交付（快捷键 Alt+J）。';
+            footEl.append(tip);
+        } else if (activeTab === 'avail') {
+            const playerLv = typeof bridge.playerLevel === 'function' ? bridge.playerLevel() : 1;
+            const curMap = bridge.currentMap();
+            const catBar = $('catBar');
+            catBar.replaceChildren();
+            for (const c of AVAIL_CATEGORIES) {
+                const pill = document.createElement('button');
+                pill.className = `cat-pill${availCat === c.id ? ' active' : ''}`;
+                pill.textContent = c.label;
+                pill.addEventListener('click', () => { availCat = c.id; render(); });
+                catBar.append(pill);
+            }
+            const lvBadge = document.createElement('span');
+            lvBadge.className = 'lv-badge';
+            lvBadge.textContent = `当前 Lv.${playerLv}`;
+            catBar.append(lvBadge);
+
+            const allAvail = typeof bridge.availableQuests === 'function' ? bridge.availableQuests() : [];
+            const candidates = filterAvailableQuests(allAvail, quests, playerLv, availCat, filterText, curMap, availStatus);
+            const uncheckedCount = candidates.slice(0, 40).filter((q) => !availStatus.has(q.id)).length;
+            if (uncheckedCount > 0 && !availChecking) {
+                checkAvailBatch(candidates);
+            }
+
+            const catNames = { 1: '新手学院', 2: '乐园团', 3: '主线', 4: '支线' };
+            const visible = candidates.slice(0, 35);
+            if (!visible.length) {
+                const empty = document.createElement('div');
+                empty.className = 'empty';
+                empty.textContent = availChecking
+                    ? '正在向服务端核对可接任务…'
+                    : (filterText.trim() ? '没有匹配筛选条件的可接任务。' : '当前分类下暂无适合你等级的未接任务，可切换其他分类查看。');
+                listEl.append(empty);
+            } else {
+                for (const q of visible) {
+                    const card = document.createElement('div');
+                    card.className = 'card';
+
+                    const head = document.createElement('div');
+                    head.className = 'card-head';
+                    const title = document.createElement('span');
+                    title.className = 'card-title';
+                    title.textContent = q.title;
+                    head.append(title);
+
+                    const catTag = document.createElement('span');
+                    catTag.className = `tag cat${q.cat || 4}`;
+                    catTag.textContent = catNames[q.cat] || '支线';
+                    head.append(catTag);
+
+                    const lvTag = document.createElement('span');
+                    lvTag.className = 'tag lv';
+                    lvTag.textContent = q.maxLv > 0
+                        ? `Lv.${q.minLv}~${q.maxLv}`
+                        : (q.minLv > 1 ? `Lv.${q.minLv}+` : '全等级');
+                    head.append(lvTag);
+
+                    if (curMap && q.npc?.map === curMap) {
+                        const hereTag = document.createElement('span');
+                        hereTag.className = 'tag here';
+                        hereTag.textContent = '当前地图';
+                        head.append(hereTag);
+                    }
+                    card.append(head);
+
+                    const summary = stripRoMarkup(q.summary);
+                    if (summary) {
+                        const sEl = document.createElement('div');
+                        sEl.className = 'card-summary';
+                        sEl.textContent = summary;
+                        card.append(sEl);
+                    }
+
+                    if (q.npc && q.npc.map) {
+                        const line = document.createElement('div');
+                        line.className = 'meta-line';
+                        const b = document.createElement('b');
+                        b.textContent = '接取 NPC：';
+                        const span = document.createElement('span');
+                        span.textContent = `${q.npc.name} · ${q.npc.mapName} (${q.npc.x}, ${q.npc.y})`;
+                        line.append(b, span);
+                        card.append(line);
+
+                        const acts = document.createElement('div');
+                        acts.className = 'card-actions';
+                        const navBtn = document.createElement('button');
+                        navBtn.className = 'act-btn navi';
+                        navBtn.textContent = '🧭 寻路去接';
+                        navBtn.addEventListener('click', () => doNavigate(q.npc.map, q.npc.x, q.npc.y, `${q.npc.name} (${q.npc.mapName})`));
+                        acts.append(navBtn);
+
+                        const warpBtn = document.createElement('button');
+                        warpBtn.className = 'act-btn warp';
+                        warpBtn.textContent = '🚀 直达接任务';
+                        warpBtn.addEventListener('click', () => doWarp(q.npc.map, q.npc.x, q.npc.y, `${q.npc.name} (${q.npc.mapName})`));
+                        acts.append(warpBtn);
+                        card.append(acts);
+                    }
+                    listEl.append(card);
+                }
+            }
+
+            const tip = document.createElement('div');
+            tip.className = 'foot-tip';
+            const moreText = candidates.length > 35 ? `（共 ${candidates.length} 个匹配，仅展示最贴近等级的前 35 个）` : '';
+            tip.textContent = `已自动过滤你正在进行或已完成的任务${moreText}。部分主线可能需要先完成前置章节。`;
             footEl.append(tip);
         } else {
             // Cleanup tab
@@ -831,8 +1091,14 @@ export default function init(parameters, api) {
 
     $('launcher').addEventListener('click', () => setPanelOpen(!panelOpen));
     $('closeBtn').addEventListener('click', () => setPanelOpen(false));
-    $('refreshBtn').addEventListener('click', () => { pendingConfirm = null; render(); showToast('已刷新任务与背包状态。'); });
+    $('refreshBtn').addEventListener('click', () => {
+        pendingConfirm = null;
+        availStatus.clear();
+        render();
+        showToast('已刷新任务与背包状态。');
+    });
     $('tabQuests').addEventListener('click', () => { activeTab = 'quests'; render(); });
+    $('tabAvail').addEventListener('click', () => { activeTab = 'avail'; render(); });
     $('tabClean').addEventListener('click', () => { activeTab = 'clean'; render(); });
     $('searchInput').addEventListener('input', (e) => { filterText = e.target.value; render(); });
 
@@ -874,6 +1140,7 @@ export default function init(parameters, api) {
 
     api.on('map:enter', () => {
         inGame = true;
+        availStatus.clear();
         render();
     });
     api.on('exit', () => {

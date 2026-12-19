@@ -462,6 +462,30 @@ function roQuestCreateBridge(deps) {
     currentMap() {
       return normMap(Camera?.currentMap || MapRenderer?.currentMap || '');
     },
+    playerLevel() {
+      return Number(Session?.Entity?.clevel || 1);
+    },
+    availableQuests() {
+      const list = roZH.questGuide?.av || [];
+      return list.map(([id, npcName, map, x, y, minLv, maxLv, cat]) => {
+        const zh = roZH.quests?.[String(id)];
+        return {
+          id,
+          title: (zh && zh[0]) || `任务 #${id}`,
+          summary: (zh && zh[1]) || '',
+          npc: {
+            name: npcName || '任务NPC',
+            map,
+            mapName: roZH.maps?.[map] || map,
+            x,
+            y,
+          },
+          minLv: Number(minLv || 1),
+          maxLv: Number(maxLv || 0),
+          cat: Number(cat || 4),
+        };
+      });
+    },
     inventoryCounts() {
       const inv = safeGetComp('Inventory');
       const list = inv?.list || [];

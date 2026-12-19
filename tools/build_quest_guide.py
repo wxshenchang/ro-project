@@ -347,8 +347,9 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
     )
     floating_re = re.compile(r'^-\tscript\t([^\t]+)\t-1,\{', re.M)
 
-    script_blocks = []  # (npc_key, display_name, placement_or_none, body)
+    script_blocks = []  # (npc_key, display_name, placement_or_none, body, rel_path)
     for fp in files:
+        rel_path = str(fp.relative_to(npc_root)).replace('\\', '/')
         txt = fp.read_text(encoding='utf-8', errors='ignore')
         matches = []
         for m in header_re.finditer(txt):
@@ -373,19 +374,35 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                     disp = full_name.split('#')[0].strip()
                     placement = (disp, mp, x, y) if (mp and '@' not in mp) else None
                     npc_defs[full_name] = placement
-                    script_blocks.append((full_name, disp, placement, body))
+                    script_blocks.append((full_name, disp, placement, body, rel_path))
             else:
                 full_name = m.group(1).strip()
                 disp = full_name.split('#')[0].strip()
-                script_blocks.append((full_name, disp, None, body))
+                script_blocks.append((full_name, disp, None, body, rel_path))
 
-    # Second pass: analyze quest completions, changes, items, shops, and gather points
+    # Second pass: analyze quest completions, changes, items, shops, gather points, and quest givers
     quest_npc = {}          # qid -> (zh_name, map, x, y)
+    quest_giver = {}        # qid -> (zh_name, map, x, y, min_lv, max_lv, cat)
+    change_targets = set()  # qids that are mid-chain targets of changequest
     quest_chain = set()     # qids part of multi-step chains
     quest_items = defaultdict(dict)   # qid -> {itemId: count}
     quest_bound = defaultdict(set)    # qid -> set(itemId)
     item_shop = {}          # itemId -> [map, x, y]
     item_gather = {}        # itemId -> [npcName, map, x, y]
+
+    def classify_script(rel_path):
+        rp = rel_path.lower()
+        if 'academy' in rp or 'novice' in rp:
+            return 1  # 新手学院
+        if 'eden' in rp:
+            return 2  # 乐园团
+        if re.search(r'quests_(?:1[3-9]|2\d)|episode|ep1[3-9]|new_world', rp):
+            return 3  # 主线章节
+        return 4      # 支线任务
+
+    minlv_re = re.compile(r'BaseLevel\s*(?:>=|>|<)\s*(\d+)')
+    maxlv_re = re.compile(r'BaseLevel\s*<=\s*(\d+)')
+    eden_lv_re = re.compile(r'eden_(\d+)_(\d+)', re.I)
 
     shop_re = re.compile(r'^([A-Za-z0-9_.-]+),(\d+),(\d+),\d+\tshop\t[^\t]+\t[^,]+,(.+)$', re.M)
     for fp in files:
@@ -418,9 +435,18 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
     countitem_re = re.compile(r'\bcountitem\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*(?:>=|>|<)\s*(\d+)')
     getitem_re = re.compile(r'\bgetitem\s+([A-Za-z0-9_]+)\s*,\s*(\d+)')
 
-    for full_name, disp, placement, body in script_blocks:
+    for full_name, disp, placement, body, rel_path in script_blocks:
         if not placement and full_name in npc_dups:
             placement = npc_dups[full_name][0]
+
+        cat = classify_script(rel_path)
+        block_head = '\n'.join(l.split('//')[0] for l in body.splitlines()[:40])
+        head_mins = [int(x) for x in minlv_re.findall(block_head)]
+        head_maxs = [int(x) for x in maxlv_re.findall(block_head)]
+        eden_m = eden_lv_re.search(rel_path)
+        if eden_m:
+            head_mins.append(int(eden_m.group(1)))
+            head_maxs.append(int(eden_m.group(2)))
 
         # Track lines for local context extraction around each quest operation
         lines = body.splitlines()
@@ -436,6 +462,7 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                     quest_chain.add(q1)
                     if q2:
                         quest_chain.add(q2)
+                        change_targets.add(q2)
                 if op in ('completequest', 'changequest'):
                     if placement and q1 not in quest_npc:
                         # Skip legacy novice ground if a newer placement may exist later
@@ -464,6 +491,16 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                         else:
                             quest_chain.add(q1)
                 elif op == 'setquest':
+                    # Record startable quest giver NPC & level band
+                    if placement and not placement[1].startswith('new_1-') and q1 not in quest_giver:
+                        win_lv = '\n'.join(l.split('//')[0] for l in lines[max(0, li - 35):li + 2])
+                        mins = [int(x) for x in minlv_re.findall(win_lv)] + head_mins
+                        maxs = [int(x) for x in maxlv_re.findall(win_lv)] + head_maxs
+                        min_lv = max([x for x in mins if 1 <= x <= 250], default=1)
+                        max_lv = min([x for x in maxs if x >= min_lv and x <= 250], default=0)
+                        if cat == 1 and max_lv == 0:
+                            max_lv = 20
+                        quest_giver[q1] = [translate_npc(placement[0]), placement[1], placement[2], placement[3], min_lv, max_lv, cat]
                     # Capture quest items given at quest start
                     win_end = min(len(lines), li + 8)
                     window = '\n'.join(l.split('//')[0] for l in lines[li:win_end])
@@ -478,7 +515,11 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                 if iid and iid not in item_gather:
                     item_gather[iid] = [translate_npc(placement[0]), placement[1], placement[2], placement[3]]
 
-    return quest_npc, quest_chain, quest_items, quest_bound, item_shop, item_gather
+    # Remove mid-chain changequest targets from startable quest_giver list
+    for mid_q in change_targets:
+        quest_giver.pop(mid_q, None)
+
+    return quest_npc, quest_chain, quest_items, quest_bound, item_shop, item_gather, quest_giver
 
 
 def extract_rathena_files(world, tmp_dir):
@@ -523,7 +564,7 @@ def build(output_path=LOC / 'quest_guide.json'):
         item_aegis.update(etc_aegis)
         qdb = parse_quest_db(tmp / 'db/re/quest_db.yml', mob_aegis, item_aegis)
         item_drops = parse_mob_drops(tmp / 'db/re/mob_db.yml', item_aegis, mob_level, mob_mvp, mob_best_map, mob_best_count)
-        script_npc, script_chain, script_items, script_bound, item_shop, item_gather = parse_npc_scripts(tmp / 'npc', item_aegis, nameplates)
+        script_npc, script_chain, script_items, script_bound, item_shop, item_gather, quest_giver = parse_npc_scripts(tmp / 'npc', item_aegis, nameplates)
 
     # Also record quest-specific drops from quest_db.yml (higher priority for quest-only drops)
     quest_drops_by_item = {}
@@ -644,7 +685,22 @@ def build(output_path=LOC / 'quest_guide.json'):
         if src:
             item_sources[str(iid)] = src
 
-    out = {'q': guides, 'qi': quest_only_items, 'is': item_sources}
+    # Build compact available quest-giver list (only quests with Chinese title in quests.json,
+    # deduplicated by (title, npc, map) so multi-branch same-NPC quests appear once cleanly)
+    avail_list = []
+    seen_avail = set()
+    for qid in sorted(quest_giver.keys()):
+        qentry = quests_zh.get(str(qid))
+        if not qentry or not isinstance(qentry, list) or not qentry[0]:
+            continue
+        npc_nm, mp, x, y, min_lv, max_lv, cat = quest_giver[qid]
+        dedup_key = (qentry[0].strip(), npc_nm, mp)
+        if dedup_key in seen_avail:
+            continue
+        seen_avail.add(dedup_key)
+        avail_list.append([qid, npc_nm, mp, x, y, min_lv, max_lv, cat])
+
+    out = {'q': guides, 'qi': quest_only_items, 'is': item_sources, 'av': avail_list}
     output_path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     stats = {
         'total_guides': len(guides),
@@ -655,9 +711,7 @@ def build(output_path=LOC / 'quest_guide.json'):
         'chain_quests': sum(1 for r in guides.values() if r.get('c')),
         'quest_only_items': len(quest_only_items),
         'item_sources': len(item_sources),
-        'item_sources_drop': sum(1 for s in item_sources.values() if 'd' in s),
-        'item_sources_shop': sum(1 for s in item_sources.values() if 's' in s),
-        'item_sources_gather': sum(1 for s in item_sources.values() if 'g' in s),
+        'available_quests': len(avail_list),
         'size_kb': round(output_path.stat().st_size / 1024, 1),
     }
     return stats

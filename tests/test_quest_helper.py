@@ -20,6 +20,15 @@ class QuestHelperTests(unittest.TestCase):
             self.assertTrue(iid.isdigit())
             self.assertTrue(isinstance(qids, list) and len(qids) >= 1)
 
+        # Ensure available quest givers catalog is populated and well-formed
+        self.assertGreaterEqual(len(guide['av']), 1000)
+        for row in guide['av'][:50]:
+            self.assertEqual(len(row), 8)
+            self.assertIsInstance(row[0], int)
+            self.assertTrue(isinstance(row[1], str) and row[1].strip())
+            self.assertTrue(isinstance(row[2], str) and row[2].strip())
+            self.assertIn(row[7], (1, 2, 3, 4))
+
         mod = json.loads((ROOT / 'client/ro-quest-helper/mod.json').read_text(encoding='utf-8'))
         self.assertEqual(mod['name'], 'ro-quest-helper')
         npc = (ROOT / 'client/ro-quest-helper/npc/ro_quest_helper.txt').read_text(encoding='utf-8')
@@ -27,6 +36,7 @@ class QuestHelperTests(unittest.TestCase):
         self.assertIn('MF_PVP', npc)
         self.assertIn('ITEMINFO_TYPE) == IT_ETC', npc)
         self.assertIn('compare(.@map$, "@")', npc)
+        self.assertIn('.@op$ == "avail"', npc)
         self.assertFalse((ROOT / 'client/ro-quest-helper/conf/groups.yml').exists())
 
     def test_roquest_enrichment_bridge_and_obsolete_cleanup(self):
@@ -36,6 +46,7 @@ class QuestHelperTests(unittest.TestCase):
         script = f"""
 import assert from 'node:assert/strict';
 import {{
+    filterAvailableQuests,
     findObsoleteQuestItems,
     safeBoundItemsForQuest,
     sortQuestsForDisplay,
@@ -64,7 +75,7 @@ const rawQuests = {{
     1100: {{ questID: 1100, active: 1, hunt_list: {{ 1178: {{ mobGID: 1178, huntCount: 5, maxCount: 20, mobName: 'Zerom' }} }} }},
 }};
 const bridge = roQuestCreateBridge({{
-    Session: {{ Entity: {{ position: [120, 150] }} }},
+    Session: {{ Entity: {{ position: [120, 150], clevel: 12 }} }},
     MapRenderer: {{ currentMap: 'izlude.rsw' }},
     Camera: {{ currentMap: 'izlude.rsw' }},
     getQuestList: () => rawQuests,
@@ -125,6 +136,23 @@ assert.deepEqual(safeBoundItemsForQuest(qA, [qA, qB], {{ '6038': 1 }}), []);
 assert.deepEqual(safeBoundItemsForQuest(qA, [qA], {{ '6038': 1 }}), [6038]);
 
 assert.equal(stripRoMarkup('^0055FF交付：^000000<NAVI>[亨]<INFO>izlude,122,207</INFO></NAVI>'), '交付：[亨]');
+
+// 4. Available quests discovery & filtering
+assert.equal(bridge.playerLevel(), 12);
+const allAvail = bridge.availableQuests();
+assert.ok(allAvail.length >= 1000);
+// Exclude active quest 1100 and server-confirmed completed quest 4269
+const statusMap = new Map([[4269, false], [1237, true]]);
+const lv12Avail = filterAvailableQuests(allAvail, active, 12, 0, '', 'izlude', statusMap);
+assert.ok(lv12Avail.length > 0);
+assert.ok(!lv12Avail.some((q) => q.id === 1100)); // active excluded
+assert.ok(!lv12Avail.some((q) => q.id === 4269)); // server-completed excluded
+assert.ok(!lv12Avail.some((q) => q.minLv > 17));  // high-level quests excluded in "全部"
+assert.equal(lv12Avail[0].npc.map, 'izlude');     // current map prioritized first
+const acadOnly = filterAvailableQuests(allAvail, active, 12, 1, '', 'iz_ac01', statusMap);
+assert.ok(acadOnly.length > 0 && acadOnly.every((q) => q.cat === 1));
+const lv150Main = filterAvailableQuests(allAvail, active, 150, 3, '', '', null);
+assert.ok(lv150Main.length > 0 && lv150Main[0].minLv >= 100);
 console.log('QUEST HELPER TESTS OK');
 """
         subprocess.run(['node', '--input-type=module', '-'], input=script, text=True, check=True)
