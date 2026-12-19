@@ -54,8 +54,8 @@ export function normalizeConfig(raw = {}) {
         autoRest: src.autoRest !== false,
         restBelowHp,
         restBelowSp,
-        restUntilHp: Math.round(clampNum(src.restUntilHp, Math.min(99, restBelowHp + 5), 100, DEFAULT_CONFIG.restUntilHp)),
-        restUntilSp: Math.round(clampNum(src.restUntilSp, Math.min(99, restBelowSp + 5), 100, DEFAULT_CONFIG.restUntilSp)),
+        restUntilHp: Math.round(clampNum(src.restUntilHp, restBelowHp, 100, DEFAULT_CONFIG.restUntilHp)),
+        restUntilSp: Math.round(clampNum(src.restUntilSp, restBelowSp, 100, DEFAULT_CONFIG.restUntilSp)),
         atkSkill1Slot: clampSlot(src.atkSkill1Slot),
         atkSkill1Sec: Math.round(clampNum(src.atkSkill1Sec, 0.5, 60, DEFAULT_CONFIG.atkSkill1Sec) * 10) / 10,
         atkSkill2Slot: clampSlot(src.atkSkill2Slot),
@@ -346,7 +346,7 @@ export function createAutoHuntEngine({
                 setStatus('fighting', underAttack ? '遭到攻击，立即起身迎战' : '恢复完成，起身继续挂机');
                 return;
             }
-            setStatus('resting', `坐下恢复中（HP ${Math.round(hpPct)}% / SP ${Math.round(spPct)}%）`);
+            setStatus('resting', `坐下恢复中（HP ${Math.round(hpPct)}%→${config.restUntilHp}% / SP ${Math.round(spPct)}%→${config.restUntilSp}%）`);
             return;
         }
 
@@ -357,7 +357,7 @@ export function createAutoHuntEngine({
             stopPatrol();
             lastSitToggleAt = ts;
             bridge.setSit(true);
-            setStatus('resting', `坐下恢复中（HP ${Math.round(hpPct)}% / SP ${Math.round(spPct)}%）`);
+            setStatus('resting', `坐下恢复中（HP ${Math.round(hpPct)}%→${config.restUntilHp}% / SP ${Math.round(spPct)}%→${config.restUntilSp}%）`);
             return;
         }
 
@@ -782,7 +782,11 @@ export default function init(parameters, api) {
                 <label class="check-row"><input type="checkbox" id="autoRest"> 脱战自动坐下回血/回蓝（受击立即起身）</label>
                 <div class="rest-nums">
                     <span class="unit">HP &lt; <input type="number" id="restBelowHp" min="10" max="90">% 坐下</span>
+                    <span class="unit">回至 <input type="number" id="restUntilHp" min="15" max="100">% 起身</span>
+                </div>
+                <div class="rest-nums">
                     <span class="unit">SP &lt; <input type="number" id="restBelowSp" min="5" max="90">% 坐下</span>
+                    <span class="unit">回至 <input type="number" id="restUntilSp" min="10" max="100">% 起身</span>
                 </div>
             </div>
 
@@ -922,7 +926,7 @@ export default function init(parameters, api) {
         $('autoLoot').checked = cfg.autoLoot;
         $('autoPickup').checked = cfg.autoPickup;
         $('autoRest').checked = cfg.autoRest;
-        for (const numId of ['restBelowHp', 'restBelowSp', 'atkSkill1Sec', 'atkSkill2Sec', 'hpPct', 'spPct', 'healPct', 'escapePct', 'buff1Sec', 'buff2Sec']) {
+        for (const numId of ['restBelowHp', 'restUntilHp', 'restBelowSp', 'restUntilSp', 'atkSkill1Sec', 'atkSkill2Sec', 'hpPct', 'spPct', 'healPct', 'escapePct', 'buff1Sec', 'buff2Sec']) {
             $(numId).value = String(cfg[numId]);
         }
     };
@@ -940,7 +944,7 @@ export default function init(parameters, api) {
     $('autoLoot').addEventListener('change', (e) => savePatch({ autoLoot: e.target.checked }));
     $('autoPickup').addEventListener('change', (e) => savePatch({ autoPickup: e.target.checked }));
     $('autoRest').addEventListener('change', (e) => savePatch({ autoRest: e.target.checked }));
-    for (const numId of ['restBelowHp', 'restBelowSp', 'atkSkill1Sec', 'atkSkill2Sec', 'hpPct', 'spPct', 'healPct', 'escapePct', 'buff1Sec', 'buff2Sec']) {
+    for (const numId of ['restBelowHp', 'restUntilHp', 'restBelowSp', 'restUntilSp', 'atkSkill1Sec', 'atkSkill2Sec', 'hpPct', 'spPct', 'healPct', 'escapePct', 'buff1Sec', 'buff2Sec']) {
         $(numId).addEventListener('change', (e) => {
             savePatch({ [numId]: Number(e.target.value) });
             syncFormFromConfig();
