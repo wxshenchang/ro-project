@@ -20,8 +20,13 @@ class QuestHelperTests(unittest.TestCase):
             self.assertTrue(iid.isdigit())
             self.assertTrue(isinstance(qids, list) and len(qids) >= 1)
 
-        # Ensure available quest givers catalog is populated and well-formed
-        self.assertGreaterEqual(len(guide['av']), 1000)
+        # Ensure available quest givers catalog is populated and excludes mid-chain/GM-map traps
+        self.assertGreaterEqual(len(guide['av']), 800)
+        av_ids = {row[0] for row in guide['av']}
+        self.assertNotIn(11800, av_ids)  # mid-chain EP19 step
+        self.assertNotIn(14485, av_ids)  # mid-chain EP16 step
+        for row in guide['av']:
+            self.assertFalse(row[2].startswith(('new_1-', 'sec_in', 'sec_pri')))
         for row in guide['av'][:50]:
             self.assertEqual(len(row), 8)
             self.assertIsInstance(row[0], int)
@@ -142,7 +147,7 @@ assert.equal(stripRoMarkup('^0055FF交付：^000000<NAVI>[亨]<INFO>izlude,122,2
 // 4. Available quests discovery & filtering
 assert.equal(bridge.playerLevel(), 12);
 const allAvail = bridge.availableQuests();
-assert.ok(allAvail.length >= 1000);
+assert.ok(allAvail.length >= 800);
 // Exclude active quest 1100 and server-confirmed completed quest 4269
 const statusMap = new Map([[4269, false], [1237, true]]);
 const lv12Avail = filterAvailableQuests(allAvail, active, 12, 0, '', 'izlude', statusMap);

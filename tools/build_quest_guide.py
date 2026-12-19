@@ -402,7 +402,21 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
 
     minlv_re = re.compile(r'BaseLevel\s*(?:>=|>|<)\s*(\d+)')
     maxlv_re = re.compile(r'BaseLevel\s*<=\s*(\d+)')
-    eden_lv_re = re.compile(r'eden_(\d+)_(\d+)', re.I)
+    eden_lv_re = re.compile(r'(?:eden[_/](\d+)[_-](\d+)|/(\d+)-(\d+)\.txt)', re.I)
+    ep_floor_rules = [
+        (re.compile(r'quests_20|ep20', re.I), 215),
+        (re.compile(r'quests_19|ep19', re.I), 200),
+        (re.compile(r'quests_18|ep18', re.I), 170),
+        (re.compile(r'quests_17_2|ep17_2', re.I), 130),
+        (re.compile(r'quests_17_1|ep17_1', re.I), 110),
+        (re.compile(r'quests_16|ep16', re.I), 100),
+        (re.compile(r'quests_15|ep15', re.I), 140),
+        (re.compile(r'quests_14|ep14', re.I), 90),
+        (re.compile(r'quests_13|ep13|new_world', re.I), 70),
+    ]
+    mid_step_var_re = re.compile(r'\b[a-z][a-z0-9_]{2,}\s*=\s*([2-9]|[1-9]\d+)\b')
+    prereq_quest_re = re.compile(r'\b(?:isbegin_quest|checkquest)\s*\(\s*(\d+)\s*(?:,[^)]*)?\)\s*(?:==|>=|>)\s*[12]\b')
+    prev_qop_re = re.compile(r'\b(?:erasequest|completequest)\s*\(?\s*(\d+)')
 
     shop_re = re.compile(r'^([A-Za-z0-9_.-]+),(\d+),(\d+),\d+\tshop\t[^\t]+\t[^,]+,(.+)$', re.M)
     for fp in files:
@@ -445,8 +459,18 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
         head_maxs = [int(x) for x in maxlv_re.findall(block_head)]
         eden_m = eden_lv_re.search(rel_path)
         if eden_m:
-            head_mins.append(int(eden_m.group(1)))
-            head_maxs.append(int(eden_m.group(2)))
+            g1, g2 = (eden_m.group(1), eden_m.group(2)) if eden_m.group(1) else (eden_m.group(3), eden_m.group(4))
+            head_mins.append(int(g1))
+            head_maxs.append(int(g2))
+        ep_floor = 1
+        for pat, flv in ep_floor_rules:
+            if pat.search(rel_path):
+                ep_floor = max(ep_floor, flv)
+                break
+        if ep_floor > 1:
+            head_mins.append(ep_floor)
+        # Skip NPCs that start disabled/hidden by default (only appear mid-story)
+        npc_starts_disabled = bool(re.search(r'OnInit\s*:[\s\S]{0,160}\b(?:disablenpc|cloakonnpc)\b', body))
 
         # Track lines for local context extraction around each quest operation
         lines = body.splitlines()
@@ -491,16 +515,35 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                         else:
                             quest_chain.add(q1)
                 elif op == 'setquest':
-                    # Record startable quest giver NPC & level band
-                    if placement and not placement[1].startswith('new_1-') and q1 not in quest_giver:
-                        win_lv = '\n'.join(l.split('//')[0] for l in lines[max(0, li - 35):li + 2])
-                        mins = [int(x) for x in minlv_re.findall(win_lv)] + head_mins
-                        maxs = [int(x) for x in maxlv_re.findall(win_lv)] + head_maxs
-                        min_lv = max([x for x in mins if 1 <= x <= 250], default=1)
-                        max_lv = min([x for x in maxs if x >= min_lv and x <= 250], default=0)
-                        if cat == 1 and max_lv == 0:
-                            max_lv = 20
-                        quest_giver[q1] = [translate_npc(placement[0]), placement[1], placement[2], placement[3], min_lv, max_lv, cat]
+                    # Record ONLY genuinely startable entry-point quest givers (exclude mid-chain steps, hidden NPCs & GM maps)
+                    if placement and not npc_starts_disabled and not placement[1].startswith(('new_1-', 'sec_in', 'sec_pri')) and q1 not in quest_giver:
+                        near_before = '\n'.join(l.split('//')[0] for l in lines[max(0, li - 8):li + 1])
+                        near_after = '\n'.join(l.split('//')[0] for l in lines[li:min(len(lines), li + 6)])
+                        prev_ctx = '\n'.join(l.split('//')[0] for l in lines[max(0, li - 25):li + 1])
+                        is_mid_chain = False
+                        # 1. Preceded/accompanied by erasequest/completequest of another quest
+                        for pm in prev_qop_re.finditer(near_before + '\n' + near_after):
+                            if int(pm.group(1)) != q1:
+                                is_mid_chain = True
+                                break
+                        # 2. Sets a progress variable to >= 2 right after setquest (e.g. ep19_side_saint = 8)
+                        if not is_mid_chain and mid_step_var_re.search(near_after):
+                            is_mid_chain = True
+                        # 3. Requires another quest to be active/completed in the preceding branch
+                        if not is_mid_chain:
+                            for pr in prereq_quest_re.finditer(prev_ctx):
+                                if int(pr.group(1)) != q1:
+                                    is_mid_chain = True
+                                    break
+                        if not is_mid_chain:
+                            win_lv = '\n'.join(l.split('//')[0] for l in lines[max(0, li - 35):li + 2])
+                            mins = [int(x) for x in minlv_re.findall(win_lv)] + head_mins
+                            maxs = [int(x) for x in maxlv_re.findall(win_lv)] + head_maxs
+                            min_lv = max([x for x in mins if 1 <= x <= 250], default=1)
+                            max_lv = min([x for x in maxs if x >= min_lv and x <= 250], default=0)
+                            if cat == 1 and max_lv == 0:
+                                max_lv = 20
+                            quest_giver[q1] = [translate_npc(placement[0]), placement[1], placement[2], placement[3], min_lv, max_lv, cat]
                     # Capture quest items given at quest start
                     win_end = min(len(lines), li + 8)
                     window = '\n'.join(l.split('//')[0] for l in lines[li:win_end])
