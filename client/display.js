@@ -70,3 +70,206 @@ function roWorldMapName(id, fallback) {
   }
   return roLabel(fallback);
 }
+
+// Safe read/action bridge for the optional ro-auto-hunt mod. Dormant unless the mod is enabled.
+function roAutoHuntCreateBridge(deps) {
+  const {
+    Session, EntityManager, PathFinding, UIManager, SkillTargetSelection,
+    Network, PACKET, PacketVerManager, DB, Camera, isFriendly, inputState, ExtensionRuntime,
+  } = deps;
+  const dist2d = (a, b) => Math.hypot((a[0] || 0) - (b[0] || 0), (a[1] || 0) - (b[1] || 0));
+  const isLivingMob = (entity, pc) => {
+    if (!entity || !pc) return false;
+    if (entity.objecttype !== pc.constructor.TYPE_MOB) return false;
+    if (entity.action === entity.ACTION.DIE || entity.remove_tick !== 0) return false;
+    if (typeof entity.isVisible === 'function' && !entity.isVisible()) return false;
+    if (isFriendly && isFriendly(entity)) return false;
+    return true;
+  };
+  const getShortCut = () => UIManager?.components?.ShortCut || null;
+
+  return Object.freeze({
+    state() {
+      const pc = Session?.Entity;
+      if (!pc) return null;
+      const focus = EntityManager?.getFocusEntity?.() || null;
+      const mobType = pc.constructor.TYPE_MOB;
+      const mobs = EntityManager?.getEntitiesSortedByDistance?.(pc, mobType) || [];
+      let nearbyMobCount = 0;
+      for (const m of mobs) {
+        if (isLivingMob(m, pc) && dist2d(pc.position, m.position) <= 18) nearbyMobCount++;
+      }
+      const focusLivingMob = isLivingMob(focus, pc);
+      const map = String(Camera?.currentMap || '').replace(/\.(rsw|gat)$/i, '').toLowerCase();
+      return {
+        id: pc.GID,
+        hp: pc.life?.hp | 0,
+        maxHp: pc.life?.hp_max | 0,
+        sp: pc.life?.sp | 0,
+        maxSp: pc.life?.sp_max | 0,
+        action: pc.action,
+        isDead: pc.action === pc.ACTION.DIE || (pc.life?.hp | 0) <= 0,
+        isSitting: pc.action === pc.ACTION.SIT,
+        isCasting: Boolean(pc.cast?.display),
+        map,
+        pos: [pc.position?.[0] | 0, pc.position?.[1] | 0],
+        input: inputState ? inputState() : { canMove: false },
+        nearbyMobCount,
+        target: focus ? {
+          id: focus.GID,
+          name: String(focus.display?.name || ''),
+          hp: focus.life?.hp | 0,
+          maxHp: focus.life?.hp_max | 0,
+          dist: dist2d(pc.position, focus.position),
+          isMob: focus.objecttype === mobType,
+          isLivingMob: focusLivingMob,
+        } : null,
+      };
+    },
+    slots(maxCount = 18) {
+      const sc = getShortCut();
+      const list = sc?.getList?.() || [];
+      const out = [];
+      const total = Math.min(Math.max(1, maxCount | 0), 36);
+      for (let i = 0; i < total; i++) {
+        const entry = list[i];
+        const row = Math.floor(i / 9) + 1;
+        const col = (i % 9) + 1;
+        const key = row === 1 ? `F${col}` : `第${row}排-${col}`;
+        if (!entry || !entry.ID) {
+          out.push({ index: i, key, empty: true, isSkill: false, id: 0, name: '', level: 0 });
+          continue;
+        }
+        let name = '';
+        if (entry.isSkill) {
+          name = String(DB?.getSkillName?.(entry.ID) || `技能#${entry.ID}`);
+        } else {
+          const item = DB?.getItemInfo?.(entry.ID);
+          name = String(item?.identifiedDisplayName || `物品#${entry.ID}`);
+        }
+        out.push({
+          index: i,
+          key,
+          empty: false,
+          isSkill: Boolean(entry.isSkill),
+          id: entry.ID | 0,
+          name,
+          level: entry.count | 0,
+        });
+      }
+      return out;
+    },
+    focusNearestMob(excludeIds = [], maxDist = 18, stopRange = 0) {
+      const pc = Session?.Entity;
+      if (!pc || pc.action === pc.ACTION.DIE) return null;
+      const blocked = new Set(Array.isArray(excludeIds) ? excludeIds : []);
+      const mobs = EntityManager?.getEntitiesSortedByDistance?.(pc, pc.constructor.TYPE_MOB) || [];
+      const range = stopRange > 0 ? Math.max(1, stopRange | 0) : Math.max(1, (pc.attack_range || 1) + 1);
+      const path = [];
+      for (const mob of mobs) {
+        if (!isLivingMob(mob, pc) || blocked.has(mob.GID)) continue;
+        const d = dist2d(pc.position, mob.position);
+        if (d > maxDist) break;
+        path.length = 0;
+        const steps = PathFinding?.search?.(
+          pc.position[0] | 0, pc.position[1] | 0,
+          mob.position[0] | 0, mob.position[1] | 0,
+          range, path
+        );
+        if (!steps) continue;
+        EntityManager.setFocusEntity(mob);
+        return { id: mob.GID, dist: d, x: mob.position[0] | 0, y: mob.position[1] | 0 };
+      }
+      return null;
+    },
+    attackMob(id) {
+      const pc = Session?.Entity;
+      if (!pc || !inputState?.().canMove) return false;
+      const mob = EntityManager?.get?.(id);
+      if (!isLivingMob(mob, pc)) return false;
+      const path = [];
+      const steps = PathFinding?.search?.(
+        pc.position[0] | 0, pc.position[1] | 0,
+        mob.position[0] | 0, mob.position[1] | 0,
+        Math.max(1, (pc.attack_range || 1) + 1), path
+      );
+      if (!steps) return false;
+      ExtensionRuntime?.movement?.clear?.('attack');
+      EntityManager.setFocusEntity(mob);
+      const act = PacketVerManager.value >= 20180307 ? new PACKET.CZ.REQUEST_ACT2 : new PACKET.CZ.REQUEST_ACT;
+      act.action = 7;
+      act.targetGID = mob.GID;
+      if (steps < 2) {
+        Network.sendPacket(act);
+        return true;
+      }
+      Session.moveAction = act;
+      const move = PacketVerManager.value >= 20180307 ? new PACKET.CZ.REQUEST_MOVE2 : new PACKET.CZ.REQUEST_MOVE;
+      move.dest[0] = path[(steps - 1) * 2 + 0];
+      move.dest[1] = path[(steps - 1) * 2 + 1];
+      Network.sendPacket(move);
+      return true;
+    },
+    castShortcut(index, mode = 'self', targetId = 0) {
+      const pc = Session?.Entity;
+      const sc = getShortCut();
+      if (!pc || !sc || !Number.isInteger(index) || index < 0 || index >= 36) return 'invalid';
+      if (pc.action === pc.ACTION.DIE) return 'dead';
+      sc.onShortCut({ cmd: `EXECUTE${index}` });
+      const flag = SkillTargetSelection?.getFlag?.() || 0;
+      const sk = SkillTargetSelection?.getSkill?.() || null;
+      if (!flag || !sk) return 'cast';
+      const lv = sk.useLevel ? sk.useLevel : sk.level;
+      if (mode === 'self') {
+        if ((flag & 16) || (flag & 4)) {
+          SkillTargetSelection.onUseSkillToId(sk.SKID, lv, pc.GID);
+          SkillTargetSelection.remove();
+          return 'cast-self';
+        }
+        if (flag & 2) {
+          SkillTargetSelection.onUseSkillToPos(sk.SKID, lv, Math.round(pc.position[0]), Math.round(pc.position[1]));
+          SkillTargetSelection.remove();
+          return 'cast-self-pos';
+        }
+        SkillTargetSelection.remove();
+        return 'mismatch';
+      }
+      if (mode === 'enemy') {
+        const mob = (targetId && EntityManager?.get?.(targetId)) || EntityManager?.getFocusEntity?.();
+        if (!isLivingMob(mob, pc)) {
+          SkillTargetSelection.remove();
+          return 'no-target';
+        }
+        if (flag & 2) {
+          SkillTargetSelection.onUseSkillToPos(sk.SKID, lv, Math.round(mob.position[0]), Math.round(mob.position[1]));
+          SkillTargetSelection.remove();
+          return 'cast-ground';
+        }
+        if (flag & 1) {
+          SkillTargetSelection.onUseSkillToId(sk.SKID, lv, mob.GID);
+          SkillTargetSelection.remove();
+          return 'cast-enemy';
+        }
+        if (flag & 16) {
+          SkillTargetSelection.onUseSkillToId(sk.SKID, lv, pc.GID);
+          SkillTargetSelection.remove();
+          return 'cast-self';
+        }
+        SkillTargetSelection.remove();
+        return 'mismatch';
+      }
+      SkillTargetSelection.remove();
+      return 'cancelled';
+    },
+    setSit(wantSit) {
+      const pc = Session?.Entity;
+      if (!pc || pc.action === pc.ACTION.DIE) return false;
+      const sitting = pc.action === pc.ACTION.SIT;
+      if (Boolean(wantSit) === sitting) return false;
+      const act = PacketVerManager.value >= 20180307 ? new PACKET.CZ.REQUEST_ACT2 : new PACKET.CZ.REQUEST_ACT;
+      act.action = wantSit ? 2 : 3;
+      Network.sendPacket(act);
+      return true;
+    },
+  });
+}

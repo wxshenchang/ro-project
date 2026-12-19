@@ -1,0 +1,34 @@
+//===== RO Project: ro-auto-hunt ============================================
+//= Safe server companion for the ro-auto-hunt client mod:
+//=   @roautohunt <id> status      -> <is_town>|<is_noskill>|<map_name>
+//=   @roautohunt <id> autoloot 1  -> enables 100% autoloot silently
+//=   @roautohunt <id> autoloot 0  -> disables autoloot silently
+//= Zero conf/groups.yml entries so it never conflicts with player-commands.
+//===========================================================================
+-	script	RoAutoHunt	-1,{
+	end;
+OnInit:
+	bindatcmd "roautohunt", strnpcinfo(3) + "::OnCmd", 0, 99;
+	end;
+OnCmd:
+	.@req$ = .@atcmd_parameters$[0];
+	.@op$ = .@atcmd_parameters$[1];
+	if (.@op$ == "status") {
+		.@map$ = strcharinfo(3);
+		.@town = getmapflag(.@map$, MF_TOWN) ? 1 : 0;
+		.@noskill = getmapflag(.@map$, MF_NOSKILL) ? 1 : 0;
+		dispbottom "@@reply " + .@req$ + " 1/1 " + .@town + "|" + .@noskill + "|" + .@map$;
+		end;
+	}
+	if (.@op$ == "autoloot") {
+		.@on = atoi(.@atcmd_parameters$[2]);
+		if (.@on)
+			atcommand "@autoloot 100";
+		else
+			atcommand "@autoloot 0";
+		dispbottom "@@reply " + .@req$ + " 1/1 ok:" + (.@on ? 1 : 0);
+		end;
+	}
+	dispbottom "@@reply " + .@req$ + " 1/1 err";
+	end;
+}
