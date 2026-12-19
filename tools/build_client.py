@@ -60,6 +60,11 @@ def catalogs():
     ):
         p=LOC/rel
         data[key]=read(p) if p.is_file() else default
+    if __package__:
+        from .solo_text import apply_installed
+    else:
+        from solo_text import apply_installed
+    apply_installed(data, WORLD)
     return data
 
 def patch(source,data):
