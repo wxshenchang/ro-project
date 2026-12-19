@@ -1,77 +1,81 @@
-# 给 Codex 的交接：合并第 8 批清尾译文、遗留项清零与假人中文 Mod 适配
+# Codex 交接文档（RO Project）
 
-用户将在 DeepSeek 跑完第 8 批后，手动把后续合并、质检、遗留项清零和发布验收交接给 Codex。请在 `worker/codex` 分支完成工作并同步 `main`，严格遵守根目录 `AGENTS.md`（不自动切换平台、不提交第三方商业资产/密钥/运行数据）。
+> 更新时间：2026-12-19 14:35 (UTC+8)  
+> 交接方：AGY（`worker/agy`）→ 接手方：Codex（`worker/codex`）  
+> 当前 `main` 与 `worker/agy` 最新提交：**`a1b3cb1`**（已同步并部署上线，工作区干净）
 
-## 一、交接时的实测上线状态
+---
 
-- **已上线主干基线**：`17683c3`（及本交接文档提交）
-- **线上服务状态**：`ro-world.service`、`ro-register.service`、`nginx` 均为 `active`，`ragnarok-db / login / char / map` 全部 `Up`；`node tests/browser.cjs` 全通过。
-- **当前已合入 `main` 的简体中文词库（共 96,907 条，第 1～7 批已 100% 完整合入）**：
+## 1. 当前线上状态与分支基线
 
-| 词库类别 | 已合入条数 | 覆盖说明 |
-|---|---:|---|
-| `ui` | 4,135 | 客户端界面 HTML、属性提示、Renewal `msgstringtable.txt`（~100%） |
-| `items` | 29,356 | 全游戏物品名称（100%） |
-| `monsters` | 2,749 | 全游戏魔物名称（100%） |
-| `skills` | 1,720 | 全游戏技能名称（100%） |
-| `maps` | 1,198 | 全游戏地图名称（100%） |
-| `quests` | 10,505 | 全游戏任务面板三字段（94.7%） |
-| `npc` | 44,917 | 新手/学院/乐园团/卡普拉/向导/Renewal 主城/商店/全职业转职/公共 NPC/回忆副本/经典主城 |
-| `nameplates` | 2,327 | 上述全部区域的干净中文名牌（含第 7 批全部 1,126 条） |
+- **主仓库**：`/srv/ro-project`（`main` = `a1b3cb1`）
+- **Codex 工作树**：`/srv/ro-project/.worktrees/codex/`（接手前请先 `git merge --ff-only main` 同步至 `a1b3cb1`）
+- **线上服务**：`ro-world.service`、`ro-register.service`、`nginx` 均为 `active`；4 个容器（`ragnarok-db`、`ragnarok-login`、`ragnarok-char`、`ragnarok-map`）均为 `Up`。
+- **运行时配置**：
+  - `runtime/world/state/settings.json` 已设置 `"custom_battle_conf": "show_mob_info: 5\n"`（怪物名牌显示 `Lv.XX 中文名 (HP/MaxHP)`）。
+  - MariaDB `char.inventory_slots` 默认值及存量角色均已扩充为 `200`。
+  - 已安装的自定义模组（`runtime/world/state/mods/`）：
+    1. `ro-zh-cn`（简中基础汉化与界面适配）
+    2. `ro-population-zh`（假人生态简中台词）
+    3. `ro-player-speed`（移动设置内嵌 1.0x~2.0x 移速下拉 + `@rospeed`）
+    4. `ro-auto-hunt`（`Alt+H` 全职业养老自动挂机 + 随身 600 格仓库 + 登录自动给满级负重 + 坐下/起身双阈值面板）
+    5. `ro-quest-helper`（`Alt+J` 养老任务助手：进行中任务攻略/材料来源/地面寻路/一键直达/安全一键完成/过期绑定任务道具清理 + **可接任务**按等级与分类智能推荐）
 
-- **已同步上线的功能（保留勿破坏）**：
-  - 邀请码自助注册服务：`tools/register_server.py`（`ro-register.service`，回环 `127.0.0.1:3340`，配置在未入库的 `runtime/register.json`，不停服 PBKDF2-HMAC-SHA256 秒级写入 `login` 表）+ 登录页「注册账号」入口（`client/ro-zh-cn/client/login.js`）。
-  - 管理页简体中文代理：`deploy/ro-admin.nginx.conf`（`38613` 端口，`sub_filter` 注入 `/var/www/ro-admin-zh/{zh-admin.js,zh-admin-strings.json}`，458 条词条，保留上游 token 鉴权）。
-  - 客户端资源：`runtime/assets/` 已导入干净的 `data.grf`、`rdata.grf`、`BGM/`（185 首）、`System/`（56 项）、`AI/`（11 项）。
-  - 官方标准术语表：`localization/glossary/standard-terms.json`（所有后续批次合并时必须按此统一名词）。
+---
 
-## 二、待办任务 1：校验、审校并合并第 8 批（全剩余 NPC 清尾包）
+## 2. 本阶段已完成并部署的核心工作（`f699216` ~ `a1b3cb1`）
 
-- **交接包位置**：`/srv/ro-project/.worktrees/agy/runtime/deepseek-batch8/`（压缩包 `deepseek-batch8.zip`，含 2,730 个分片、163,537 条、652.3 万英文字符，已自动避开第 1～7 批全部词条）。
-- **分组与回填目标**：
-  - `output/b8_nameplates-*.json`（56 批，3,328 条）→ 追加至 `localization/nameplates.json`（保留旧条目顺序）
-  - `output/jobs-*.json`（162 批，9,688 条）、`output/other-*.json`（101 批，6,029 条）、`output/events-*.json`（56 批，3,305 条）、`output/re_custom-*.json`（45 批，2,663 条）、`output/re_quests-*.json`（894 批，53,598 条）、`output/quests_npc-*.json`（1,416 批，84,926 条）→ 建议按模块拆分为多份文件写入 `localization/npc/`（例如 `deepseek-08-misc.json`、`deepseek-08-re-quests.json`、`deepseek-08-quests.json`），`tools/build_client.py` 会按文件名自动加载。
-- **强制校验与质检规则**：
-  1. 校验每条非空、与 `input/` 顺序/`id`/`source` 一致，且满足 `tools/build_client.py` 控制标记正则 `r'\^[0-9a-fA-F]{6}|<INFO>.*?</INFO>|</?NAVI>|\{character_name\}|%[ds]'` 与 `TOKEN` 完全一致。
-  2. 参照 `localization/glossary/standard-terms.json` 按英文原文条件批量统一专有名词（重点：`Hugel→毁葛`、`Lutie→姜饼城`、`Malangdo→绵绵岛`、`Umbala→汶巴拉`、`Veins→菲音斯`、`Kafra→卡普拉`、`Novice→初心者`、`Priest→祭司`、`Red Herb→红色药草`、`Rune-Midgart→卢恩·米德加尔特`、`Verkhasel→维尔卡塞尔`、`Guillotine Cross→十字切割者`、`Phracon→强化武器金属-级数一`、`Emveretarcon→强化武器金属-级数二`、`Bradium→魔力之石`、`Purified Bradium→精炼魔力之石`）。
-  3. 质检拦截中英混杂机翻句（如中文夹杂 `of`/`the`/`with`/`and` 等英文虚词）和单字母脚本拼接碎片，不要污染正式词库，统一并入遗留清单处理。
+1. **第 9~12 批全量译文合并上线（`f699216`）**：技能描述（1,394）、物品描述行（55,225）、新增物品（1,446）、任务（11,361）、动态模板（751）、NPC/名牌/UI 均已合入并打包至客户端。
+2. **养老任务助手 `ro-quest-helper`（`ebc276f` ~ `7d6dcf4`）**：
+   - `tools/build_quest_guide.py` → `localization/quest_guide.json`（5,285 任务攻略、4,710 交付 NPC、671 讨伐、317 材料、238 掉落/商店/采集来源、117 纯绑定任务道具白名单、938 真正起始可接任务）。
+   - 修复了原版 `Alt+U` 保留纯中文描述、`<NAVI>` 寻路切地图视图、`ro_quest_helper.txt` 放行室内/学院地图及 rAthena `explode()` 需配合 `getarraysize()` 的问题。
+   - 「可接任务」严格过滤连锁中间步骤、隐藏 NPC、GM 地图与超等级/未达标任务，并修复了重入渲染死循环与卡顿。
+3. **自动挂机助手 `ro-auto-hunt`（`f783367`）**：
+   - 在界面暴露了 **HP / SP 起身恢复阈值**（`restUntilHp` / `restUntilSp`），坐下回血时状态栏显示 `HP 68%→90% / SP 100%→85%`。
+4. **怪物等级血量、追踪栏汉化与白鼠统一（`a1b3cb1`）**：
+   - 开启 `show_mob_info: 5`，`client/display.js` 新增 `roMobName()` 保留 `Lv.XX` 与 `(HP/MaxHP)` 同时显示中文怪物名。
+   - `tools/build_client.py` 在任务讨伐包中自动把 `hunt.mobName` 替换为中文（修复右侧任务追踪栏英文怪名）。
+   - 统一 `Tarou` 译名为 `白鼠`（任务 + NPC）。
+   - `tools/build_quest_guide.py` 选刷怪点时优先同副本/同区域前缀（如地下水道白鼠定位 `prt_sewb2` 而非 `mjo_dun01`）。
 
-## 三、待办任务 2：集中清零遗留项清单
+---
 
-- **遗留清单位置**：`/srv/ro-project/.worktrees/agy/runtime/backlog-leftovers.json`（第 7 批 278 条混杂项已全部重译合入清零；当前仅剩第 3 批 1 条单字母脚本碎片 `re_merchants-3859` `s`，保持不收录即可）。
-- 第 8 批中如有新增跳过/异常项，一并归入该清单后集中重译清零。
+## 3. 待 Codex 接手与跟进的事项
 
-## 四、待办任务 3：排查并启用假人中文 Mod（`client/ro-population-zh`）
+### 3.1 验收并合入 DeepSeek 全量译名核对结果（重点）
+已导出全量译名核对包给 DeepSeek：
+- **目录**：`/srv/ro-project/.worktrees/agy/runtime/deepseek-term-audit/`
+- **规范**：`AUDIT_RULES.md`
+- **待交付目录**：`output/`（包含 `monsters_patch.json`、`items_patch.json`、`items_extra_patch.json`、`quests_patch.json`、`npc_patch.json`、`AUDIT_REPORT.md`）
 
-- **现状**：第 4 批已产出全部 **484 条中文假人台词（384 原句 + 100 条原创扩充）**和 **6 个中文露天商店招牌**，保存在：
-  - `localization/population/chat.json`
-  - `localization/population/vendors.json`
-  - 已生成初步 Mod 目录 `client/ro-population-zh/`（通过 `./tools/stack mod-check`）。
-- **待排查问题**：先前将该 Mod 安装并启用后，重启 `ro-world.service` 时 `ragnarok-map` 启动阶段报 `[Fatal Error]: Received a crash signal` 崩溃；为保证线上稳定，已执行 `./tools/stack mod-disable ro-population-zh` 并移除了 `runtime/world/state/mods/ro-population-zh`，服务已恢复正常。
-- **排查方向**：
-  1. 检查 `upstream/app/third-party/population-engine/files/src/map/population_engine` 中 `population_chat.yml` / `population_vendors.yml` 的解析逻辑，确认 Mod 的 `db/` 覆盖方式、UTF-8 字节长度上限或 `ChatProfile` 引用要求。
-  2. 先只单独测试 `population_vendors.yml` 或少量中文台词，定位具体触发崩溃的条目/格式后修正 `client/ro-population-zh/`，验证 `ragnarok-map` 正常启动且主城假人能正常说中文后再随版本上线。
-
-## 五、离线验证与上线发布流程
-
-1. 同步工作树并运行全部测试：
+**DeepSeek 完成后，Codex 验收与合入流程**：
+1. 校验 `output/*.json` 语法合法性、ID/Key 存在性、控制符完整性（`^XXXXXX`、`<NAVI>`、`<ITEM>`、`{character_name}`、`{argN}`、`%s`/`%d` 不得丢失或破坏）。
+2. 抽查高危修正（如 `955 Worm Peeling` → `虫皮`、常见素材/怪物/任务/NPC 译名一致性），确认无误报（如不能把 `塔罗牌` 误改成 `白鼠牌`）。
+3. 合并补丁至正式 `localization/`：
+   - `monsters_patch.json` → `localization/monsters/zh-CN.json`
+   - `items_patch.json` → `localization/items/zh-CN.json`
+   - `items_extra_patch.json` → `localization/items/extra-zh-CN.json`
+   - `quests_patch.json` → `localization/quests.json`
+   - `npc_patch.json` → 对应 `localization/npc/<filename>`
+4. 运行 `python3 tools/build_quest_guide.py --stats` 重新生成 `localization/quest_guide.json`（确保任务指南里的名称同步更新）。
+5. 跑全量校验：`python3 -m unittest discover -s tests -v`（当前 **33/33** 通过）+ `node --check client/display.js`。
+6. 提交至 `worker/codex` → 快进合并 `main` → 执行部署：
    ```bash
-   cd '/srv/ro-project/.worktrees/codex'
-   git merge --ff-only main
-   python3 -m unittest discover -s tests -v
-   python3 tools/build_client.py
-   ```
-2. 审查无误、快进合入主目录 `main` 后，确认维护窗口执行发布：
-   ```bash
-   cd '/srv/ro-project'
    sudo -n systemctl stop ro-world.service
    python3 tools/build_client.py --install
+   sudo -n systemctl reset-failed ro-world.service || true
    sudo -n systemctl start ro-world.service
+   sleep 3
+   sudo -n systemctl is-active ro-world.service ro-register.service nginx
+   ./tools/stack status
+   node tests/browser.cjs
    ```
-   （若安装或启动失败，立即回滚并重启 `ro-world.service`。）
-3. 验收必检项：
-   - `./tools/stack status`（`db/login/char/map` 全部 `Up`）
-   - `systemctl is-active ro-world.service ro-register.service nginx`
-   - `node tests/browser.cjs`
-   - 抽查 `http://127.0.0.1:3338/Online.js` 包含新合入词条及 `http://10.0.0.10:38612/api/register/health` 返回 `200`。
-   - 注意评估合并 16 万条 NPC 后 `Online.js` 压缩体积与公网加载速度（如体积过大可考虑按需懒加载或分包优化）。
+
+### 3.2 关键踩坑备忘（务必遵守）
+- **插件导出签名**：Ragnarok Offline 客户端插件必须为 `export default function init(parameters, api)`（`api` 是第 2 个参数）。
+- **RemoteClient 缓存**：修改 `runtime/world/state/mods/<mod>/client/*.js` 后必须重启 `ro-world.service` 才会刷新内存缓存。
+- **systemd 重启限制**：重启前务必执行 `sudo -n systemctl reset-failed ro-world.service || true`。
+- **rAthena 脚本 `explode()`**：不返回数组长度（返回 `0`），必须写 `deletearray .@arr$; explode(.@arr$, .@str$, ","); .@n = getarraysize(.@arr$);`。
+- **不要新增 `conf/groups.yml`**：除 `ro-player-speed` 仅加 `speed: true` 外，自定义模组用 `bindatcmd` + NPC 脚本实现，避免与 `player-commands` 冲突。
+- **数据库查询**：通过 `docker-slim exec` 调 `mariadb` 必须重定向 `</dev/null`，否则会挂起。
+- **不要触碰**：Nginx、FRP、`ro-register.service`、`38613` 管理代理、玩家账号与存档；禁止提交 `runtime/`。
