@@ -60,6 +60,58 @@ function roCommonNpcDynamic(text) {
   return null;
 }
 
+let _roDynIdx = null;
+function roNpcTemplateMatch(text) {
+  const list = roZH.npcTemplates;
+  if (!Array.isArray(list) || !list.length) return null;
+  if (!_roDynIdx) {
+    _roDynIdx = new Map();
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const [en, zh] of list) {
+      const names = [];
+      let firstLit = '';
+      const parts = en.split(/(\{arg\d+\})/g);
+      let reStr = '^';
+      for (const p of parts) {
+        if (/^\{arg\d+\}$/.test(p)) {
+          names.push(p);
+          reStr += '(.+?)';
+        } else if (p) {
+          if (!firstLit && names.length === 0) firstLit = p;
+          reStr += esc(p);
+        }
+      }
+      reStr += '$';
+      if (!names.length) continue;
+      let re;
+      try { re = new RegExp(reStr, 'u'); } catch { continue; }
+      const key = firstLit.length >= 3 ? firstLit.slice(0, 3) : '*';
+      let bucket = _roDynIdx.get(key);
+      if (!bucket) { bucket = []; _roDynIdx.set(key, bucket); }
+      bucket.push([re, names, zh]);
+    }
+  }
+  const buckets = [];
+  if (text.length >= 3) {
+    const b = _roDynIdx.get(text.slice(0, 3));
+    if (b) buckets.push(b);
+  }
+  const star = _roDynIdx.get('*');
+  if (star) buckets.push(star);
+  for (const b of buckets) {
+    for (const [re, names, zh] of b) {
+      const m = re.exec(text);
+      if (!m) continue;
+      let out = zh;
+      for (let i = 0; i < names.length; i++) {
+        out = out.replace(names[i], () => m[i + 1]);
+      }
+      return out;
+    }
+  }
+  return null;
+}
+
 function roNPC(text, charName) {
   if (typeof text !== 'string') return text;
   if (Object.hasOwn(roZH.npc, text)) return roZH.npc[text];
@@ -76,6 +128,8 @@ function roNPC(text, charName) {
   if (match) return roZH.npc['I am {character_name}!'].replace('{character_name}', () => match[1]);
   const dyn = roCommonNpcDynamic(text);
   if (dyn !== null) return dyn;
+  const tmpl = roNpcTemplateMatch(text);
+  if (tmpl !== null) return tmpl;
   return text;
 }
 
@@ -143,6 +197,34 @@ function roQuest(id, quest) {
   if (npcPosX !== quest.NpcPosX) out.NpcPosX = npcPosX;
   if (npcPosY !== quest.NpcPosY) out.NpcPosY = npcPosY;
   return out;
+}
+
+function roTranslateDescLines(text) {
+  const dict = roZH.itemDescLines;
+  if (typeof text !== 'string' || !dict) return text;
+  return text.split('\n').map(line => {
+    if (Object.hasOwn(dict, line)) return dict[line];
+    const trimmed = line.trim();
+    if (trimmed && Object.hasOwn(dict, trimmed)) {
+      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(line);
+      return m ? `${m[1]}${dict[trimmed]}${m[3]}` : dict[trimmed];
+    }
+    return line;
+  }).join('\n');
+}
+
+function roItemDesc(id, info) {
+  if (!info || typeof info !== 'object') return;
+  if (id >= 23484 && id <= 23502 && typeof info.identifiedDescriptionName === 'string') {
+    info.identifiedDescriptionName = roAidBox(info.identifiedDescriptionName);
+    return;
+  }
+  if (typeof info.identifiedDescriptionName === 'string') {
+    info.identifiedDescriptionName = roTranslateDescLines(info.identifiedDescriptionName);
+  }
+  if (typeof info.unidentifiedDescriptionName === 'string') {
+    info.unidentifiedDescriptionName = roTranslateDescLines(info.unidentifiedDescriptionName);
+  }
 }
 
 function roAidBox(text) {

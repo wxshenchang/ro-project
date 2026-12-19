@@ -1,0 +1,18 @@
+{
+  "Select an achievement": "选择成就",
+  "Remaining chance: 0": "剩余次数：0",
+  "Enchant data missing.": "缺少附魔数据。",
+  "No enchantable items.": "没有可附魔的物品。",
+  "Select an item": "选择物品",
+  "No file found.": "未找到文件。",
+  "Input Price": "输入价格",
+  "Input your Shop Name": "输入商店名称",
+  "No phrases yet: type one, then Save text.": "尚无短语：请输入一条，然后保存文本。",
+  "Remap": "重新映射",
+  "Press a gamepad button for ": "按下手柄按钮以 ",
+  "Remove selection": "取消选择",
+  "Select up to 20 items and cards in total.": "最多可选择20个物品与卡片。",
+  "Select at least one item from the name search.": "请从名称搜索结果中至少选择一个物品。",
+  "Enter whole, nonnegative Zeny amounts.": "请输入非负整数赞尼金额。",
+  "Enter a maximum price at least as large as the minimum.": "最高价格不得低于最低价格。"
+}

@@ -31,6 +31,11 @@ def catalogs():
         if set(source)!=set(rows) or not all(isinstance(v,str) and v.strip() for v in rows.values()):
             raise ValueError(f'ID 不匹配或空译文 {key}')
         data[key]=rows
+    extra_items_path=LOC/'items/extra-zh-CN.json'
+    if extra_items_path.is_file():
+        for k,v in read(extra_items_path).items():
+            if k not in data['items'] and isinstance(v,str) and v.strip():
+                data['items'][k]=v
     for group in ('quests','nameplates'):
         data[group]=read(LOC/(group+'.json'))
     for key,entry in data['quests'].items():
@@ -48,6 +53,13 @@ def catalogs():
         data['questGuide']=read(guide_path)
     else:
         data['questGuide']={'q':{},'qi':{}}
+    for key,rel,default in (
+        ('skillDescs','skills/desc-zh-CN.json',{}),
+        ('itemDescLines','items/desc-lines-zh-CN.json',{}),
+        ('npcTemplates','dynamic_templates.json',[]),
+    ):
+        p=LOC/rel
+        data[key]=read(p) if p.is_file() else default
     return data
 
 def patch(source,data):
@@ -65,7 +77,7 @@ def patch(source,data):
         'll=" Quantity";const il=ul.getRoot()':'ll=" 件";const il=ul.getRoot()',
         'el=" Quantity";const ll=CartItems.getRoot()':'el=" 件";const ll=CartItems.getRoot()',
         'Ge.prefixName=Ge.prefixName||"";':
-        'if(a>=23484&&a<=23502&&typeof Ge.identifiedDescriptionName==="string")Ge.identifiedDescriptionName=roAidBox(Ge.identifiedDescriptionName);Ge.prefixName=Ge.prefixName||"";',
+        'roItemDesc(a,Ge);Ge.prefixName=Ge.prefixName||"";',
         # CharSelectV4 selects the slot on mousedown. Open empty slots on
         # click, keeping double-click to connect only for existing characters.
         'if(tl)tl.addEventListener("mousedown",genericCanvasDown(Ge))}a.querySelectorAll("canvas").forEach(a=>{a.addEventListener("dblclick",()=>{if(gl[ul])connect();else create()});cl.push(a.getContext("2d"))})':
@@ -76,6 +88,8 @@ def patch(source,data):
         'identifiedDisplayName:displayText(el),':'identifiedDisplayName:roZH.items[a]??displayText(el),',
         'SkillName:userStringDecoder.decode(tl,userCharpage),':'SkillName:roZH.skills[a]??userStringDecoder.decode(tl,userCharpage),',
         'static getSkillName(a){return ':'static getSkillName(a){if(roZH.skills[a])return roZH.skills[a];return ',
+        'static getSkillDescription(a){return ModSkillDescription[a]||SkillDescription[a]||"..."}':
+        'static getSkillDescription(a){return ModSkillDescription[a]||(roZH.skillDescs&&roZH.skillDescs[a])||SkillDescription[a]||"..."}',
         'static getMonsterName(a){return ':'static getMonsterName(a){if(roZH.monsters[a])return roZH.monsters[a];return ',
         'static getMapInfo(a){return MapInfo[a]||null}':
         'static getMapInfo(a){return roMapInfo(a,MapInfo[a]||null)}',

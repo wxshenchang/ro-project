@@ -143,5 +143,15 @@ assert.equal(roNPC('~ Change into ^0055FFKnight^000000 class'),'~ 转职为 ^005
 assert.equal(roNPC('Last Warp ^777777[Prontera Field 8]^000000'),'上次传送 ^777777[普隆德拉郊外 8]^000000');
 assert.equal(roNPC('Warper > Payon Dungeon 1'),'传送员 > 斐扬洞穴 1');
 assert.equal(roNPC('~ Dungeons'),'~ 地下城 / 迷宫');
+// 第 9～12 批回归：技能多行说明、物品多行介绍、动态模板、新增任务/物品/名牌/UI
+assert.ok(roZH.skillDescs['1'].includes('基本技能') && roZH.skillDescs['1'].includes('等级上限：9'));
+const sampleItem = {identifiedDescriptionName:'An egg in which a Child Admin Beta Pet rests.'};
+roItemDesc(1,sampleItem);
+assert.equal(sampleItem.identifiedDescriptionName,'一颗栖息着幼年管理员测试宠物的蛋。');
+assert.equal(roZH.items['1'],'儿童管理员测试蛋');
+assert.equal(roQuest(2187,{Title:'x',Description:[]}).Title,'转职为大主教');
+assert.equal(roNPC('A total of ^FF00005^000000 Apples'),'共计 ^FF00005^000000 个苹果');
+assert.equal(roZH.nameplates['Sewer Pipe'],'下水道管道');
+assert.equal(roLabel('Select an achievement'),'选择成就');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
