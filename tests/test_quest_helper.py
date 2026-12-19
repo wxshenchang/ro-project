@@ -154,12 +154,15 @@ const lv12Avail = filterAvailableQuests(allAvail, active, 12, 0, '', 'izlude', s
 assert.ok(lv12Avail.length > 0);
 assert.ok(!lv12Avail.some((q) => q.id === 1100)); // active excluded
 assert.ok(!lv12Avail.some((q) => q.id === 4269)); // server-completed excluded
-assert.ok(!lv12Avail.some((q) => q.minLv > 17));  // high-level quests excluded in "全部"
+assert.ok(!lv12Avail.some((q) => q.minLv > 12));  // above-level quests excluded
+assert.ok(!lv12Avail.some((q) => q.maxLv > 0 && 12 > q.maxLv)); // expired quests excluded
 assert.equal(lv12Avail[0].npc.map, 'izlude');     // current map prioritized first
-const acadOnly = filterAvailableQuests(allAvail, active, 12, 1, '', 'iz_ac01', statusMap);
-assert.ok(acadOnly.length > 0 && acadOnly.every((q) => q.cat === 1));
+const acadLv12 = filterAvailableQuests(allAvail, active, 12, 1, '', 'iz_ac01', statusMap);
+assert.ok(acadLv12.length > 0 && acadLv12.every((q) => q.cat === 1));
+const acadLv22 = filterAvailableQuests(allAvail, active, 22, 1, '', 'izlude', statusMap);
+assert.equal(acadLv22.length, 0);                 // Lv.22 has graduated from Lv.1~20 Academy quests
 const lv150Main = filterAvailableQuests(allAvail, active, 150, 3, '', '', null);
-assert.ok(lv150Main.length > 0 && lv150Main[0].minLv >= 100);
+assert.ok(lv150Main.length > 0 && lv150Main[0].minLv >= 100 && lv150Main.every((q) => q.minLv <= 150));
 console.log('QUEST HELPER TESTS OK');
 """
         subprocess.run(['node', '--input-type=module', '-'], input=script, text=True, check=True)

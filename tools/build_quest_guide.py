@@ -400,9 +400,21 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
             return 3  # 主线章节
         return 4      # 支线任务
 
-    minlv_re = re.compile(r'BaseLevel\s*(?:>=|>|<)\s*(\d+)')
-    maxlv_re = re.compile(r'BaseLevel\s*<=\s*(\d+)')
+    ge_lv_re = re.compile(r'BaseLevel\s*>=\s*(\d+)')
+    gt_lv_re = re.compile(r'BaseLevel\s*>\s*(\d+)')
+    le_lv_re = re.compile(r'BaseLevel\s*<=\s*(\d+)')
+    # Distinguish "if (BaseLevel < N) { ... close/end }" (minLv=N) vs "if (BaseLevel < N && ...)" (maxLv=N-1)
+    lt_guard_re = re.compile(r'if\s*\(\s*BaseLevel\s*<\s*(\d+)\s*\)[^{;]*\{[^}]{0,260}\b(?:close|end|return)\b', re.S)
+    lt_cap_re = re.compile(r'BaseLevel\s*<\s*(\d+)\s*&&')
     eden_lv_re = re.compile(r'(?:eden[_/](\d+)[_-](\d+)|/(\d+)-(\d+)\.txt)', re.I)
+
+    def extract_lv_bounds(snippet):
+        mins = [int(x) for x in ge_lv_re.findall(snippet)]
+        mins += [int(x) + 1 for x in gt_lv_re.findall(snippet)]
+        mins += [int(x) for x in lt_guard_re.findall(snippet)]
+        maxs = [int(x) for x in le_lv_re.findall(snippet)]
+        maxs += [int(x) - 1 for x in lt_cap_re.findall(snippet)]
+        return mins, maxs
     ep_floor_rules = [
         (re.compile(r'quests_20|ep20', re.I), 215),
         (re.compile(r'quests_19|ep19', re.I), 200),
@@ -455,8 +467,7 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
 
         cat = classify_script(rel_path)
         block_head = '\n'.join(l.split('//')[0] for l in body.splitlines()[:40])
-        head_mins = [int(x) for x in minlv_re.findall(block_head)]
-        head_maxs = [int(x) for x in maxlv_re.findall(block_head)]
+        head_mins, head_maxs = extract_lv_bounds(block_head)
         eden_m = eden_lv_re.search(rel_path)
         if eden_m:
             g1, g2 = (eden_m.group(1), eden_m.group(2)) if eden_m.group(1) else (eden_m.group(3), eden_m.group(4))
@@ -537,8 +548,9 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                                     break
                         if not is_mid_chain:
                             win_lv = '\n'.join(l.split('//')[0] for l in lines[max(0, li - 35):li + 2])
-                            mins = [int(x) for x in minlv_re.findall(win_lv)] + head_mins
-                            maxs = [int(x) for x in maxlv_re.findall(win_lv)] + head_maxs
+                            w_mins, w_maxs = extract_lv_bounds(win_lv)
+                            mins = w_mins + head_mins
+                            maxs = w_maxs + head_maxs
                             min_lv = max([x for x in mins if 1 <= x <= 250], default=1)
                             max_lv = min([x for x in maxs if x >= min_lv and x <= 250], default=0)
                             if cat == 1 and max_lv == 0:

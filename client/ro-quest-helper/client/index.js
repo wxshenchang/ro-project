@@ -116,10 +116,10 @@ export function filterAvailableQuests(
             const hay = [q.title, q.summary, q.npc?.name, q.npc?.mapName, q.npc?.map]
                 .filter(Boolean).join(' ').toLowerCase();
             if (!hay.includes(kw)) continue;
-        } else if (cat === 0) {
-            // In "全部" without keyword, focus on level-appropriate quests (within +5 levels)
-            if (q.minLv > lv + 5) continue;
-            if (q.maxLv > 0 && lv > q.maxLv + 10) continue;
+        } else {
+            // Strictly require current player level to be within [minLv, maxLv]
+            if (q.minLv > lv) continue;
+            if (q.maxLv > 0 && lv > q.maxLv) continue;
         }
 
         out.push(q);
