@@ -11,6 +11,19 @@ function roMobName(job, raw) {
   if (m && (m[1] || m[3])) return `${m[1] || ''}${zh}${m[3] || ''}`;
   return zh;
 }
+function roSignBoard(translated, raw) {
+  const tbl = roZH.signboards;
+  if (!tbl) return translated;
+  for (const cand of [raw, translated]) {
+    if (typeof cand !== 'string' || !cand) continue;
+    const trimmed = cand.trim();
+    if (trimmed && Object.hasOwn(tbl, trimmed)) {
+      const m = /^(\s*)/.exec(cand);
+      return `${m ? m[1] : ''}${tbl[trimmed]}`;
+    }
+  }
+  return translated;
+}
 function roNpcLookup(key) {
   if (Object.hasOwn(roZH.npc, key)) return roZH.npc[key];
   if (Object.hasOwn(roZH.ui, key)) return roZH.ui[key];
@@ -20,6 +33,8 @@ function roNpcLookup(key) {
 function roNpcPlace(raw) {
   const exact = roNpcLookup(raw);
   if (exact !== null) return exact;
+  const mapKey = String(raw || '').trim().replace(/\.(rsw|gat)$/i, '').toLowerCase();
+  if (mapKey && roZH.maps && Object.hasOwn(roZH.maps, mapKey)) return roZH.maps[mapKey];
   const m = /^(.+?)\s+(F?\d+|Level \d+)$/.exec(raw);
   if (m) {
     const base = roNpcLookup(m[1]);
@@ -121,8 +136,7 @@ function roNpcTemplateMatch(text) {
   return null;
 }
 
-function roNPC(text, charName) {
-  if (typeof text !== 'string') return text;
+function roNpcCore(text, charName) {
   if (Object.hasOwn(roZH.npc, text)) return roZH.npc[text];
   const name = typeof charName === 'string' && charName
     ? charName
@@ -139,6 +153,28 @@ function roNPC(text, charName) {
   if (dyn !== null) return dyn;
   const tmpl = roNpcTemplateMatch(text);
   if (tmpl !== null) return tmpl;
+  return null;
+}
+
+function roNPC(text, charName) {
+  if (typeof text !== 'string' || !text) return text;
+  const direct = roNpcCore(text, charName);
+  if (direct !== null) return direct;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+  if (m && (m[1] || m[3]) && m[2]) {
+    const trimmedHit = roNpcCore(m[2], charName);
+    if (trimmedHit !== null) return `${m[1]}${trimmedHit}${m[3]}`;
+  }
+  if (text.includes('\n')) {
+    const lines = text.split('\n');
+    let changed = false;
+    const out = lines.map((line) => {
+      const tr = roNPC(line, charName);
+      if (tr !== line) changed = true;
+      return tr;
+    });
+    if (changed) return out.join('\n');
+  }
   return text;
 }
 

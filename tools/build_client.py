@@ -57,6 +57,7 @@ def catalogs():
         ('skillDescs','skills/desc-zh-CN.json',{}),
         ('itemDescLines','items/desc-lines-zh-CN.json',{}),
         ('npcTemplates','dynamic_templates.json',[]),
+        ('signboards','signboards.json',{}),
     ):
         p=LOC/rel
         data[key]=read(p) if p.is_file() else default
@@ -99,6 +100,8 @@ def patch(source,data):
         'static getMapInfo(a){return MapInfo[a]||null}':
         'static getMapInfo(a){return roMapInfo(a,MapInfo[a]||null)}',
         'static getMapName(a,Ge){':'static getMapName(a,Ge){const cn=roZH.maps[String(a).split(".")[0]];if(typeof cn==="string")return cn;',
+        'static getTranslatedSignBoard(a){return SignBoardTranslatedTable[a]||a}':
+        'static getTranslatedSignBoard(a){return roSignBoard(SignBoardTranslatedTable[a]||a,a)}',
         'Ge+=`<option value="${a.id}">${a.name}</option>`':
         'Ge+=`<option value="${a.id}">${roLabel(a.name)}</option>`',
         'el.className="mapname";el.innerHTML=Ge.name;':

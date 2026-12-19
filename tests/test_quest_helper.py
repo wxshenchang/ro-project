@@ -61,13 +61,18 @@ import {{
 }} from {json.dumps(mod_uri)};
 
 const roZH = {json.dumps(data, ensure_ascii=False)};
-const loader = new Function('roZH', {json.dumps(display_src)} + '\\nreturn {{ roQuest, roMobName, roQuestCreateBridge }};');
-const {{ roQuest, roMobName, roQuestCreateBridge }} = loader(roZH);
+const loader = new Function('roZH', {json.dumps(display_src)} + '\\nreturn {{ roQuest, roMobName, roSignBoard, roNPC, roQuestCreateBridge }};');
+const {{ roQuest, roMobName, roSignBoard, roNPC, roQuestCreateBridge }} = loader(roZH);
 
-// 0. roMobName translates monster name while preserving rAthena show_mob_info level & HP
+// 0. roMobName, roSignBoard, and padded/menu roNPC translations
 assert.equal(roMobName(1175, 'Tarou'), '白鼠');
 assert.equal(roMobName(1175, 'Lv.22 Tarou (356/356)'), 'Lv.22 白鼠 (356/356)');
 assert.equal(roMobName(1002, 'Lv.1 Poring (55/55 | 100%)'), 'Lv.1 波利 (55/55 | 100%)');
+assert.equal(roSignBoard('  Paramarket', '  파라마켓'), '  帕拉市场');
+assert.equal(roSignBoard('낙원단 주화서비스', '낙원단 주화서비스'), '乐园团硬币服务');
+assert.equal(roNPC(' ~ Towns'), ' ~ 城镇');
+assert.equal(roNPC('Shop types'), '商店类型');
+assert.ok(roNPC('Last Warp ^777777[moc_para01]^000000').startsWith('上次传送 ^777777[') && !roNPC('Last Warp ^777777[moc_para01]^000000').includes('moc_para01'));
 assert.equal(roZH.questGuide.q['7135'].h[0][3], 'prt_sewb2');
 
 // 1. roQuest preserves original clean Chinese description in native Alt+U window
