@@ -80,6 +80,9 @@ def build(source, dest):
     (dest/'db').mkdir(parents=True)
     (dest/'db/quest_db.yml').write_text(yaml.safe_dump(
         {'Header': {'Type': 'QUEST_DB', 'Version': 3}, 'Body': body}, sort_keys=False))
+    # The stack loads mods before stock scripts. rAthena deduplicates these paths.
+    (dest/'stock-npc.txt').write_text(
+        'npc/other/Global_Functions.txt\nnpc/re/other/Global_Functions.txt\nnpc/re/other/global_npcs.txt\n')
     (dest/'stock-npc-remove.txt').write_text(''.join(p+'\n' for p in scripts))
     (dest/'npc').mkdir()
     for p, raw in scripts.items():
