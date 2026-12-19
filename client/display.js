@@ -104,19 +104,35 @@ function roQuest(id, quest) {
       }
     }
     if (Array.isArray(guide.h) && guide.h.length > 0) {
-      const parts = guide.h.map(([mobId, cnt, spMap]) => {
+      const parts = guide.h.map(([mobId, mobLv, cnt, spMap]) => {
         const mobZh = roZH.monsters?.[String(mobId)] || `魔物#${mobId}`;
+        const lvTxt = mobLv > 0 ? ` Lv.${mobLv}` : '';
         const mapZh = spMap ? (roZH.maps?.[spMap] || spMap) : '';
-        return mapZh ? `${mobZh}×${cnt}（${mapZh}）` : `${mobZh}×${cnt}`;
+        return mapZh ? `${mobZh}${lvTxt}×${cnt}（${mapZh}）` : `${mobZh}${lvTxt}×${cnt}`;
       });
       extras.push(`^007700击杀目标：^000000${parts.join('、')}`);
     }
     if (Array.isArray(guide.i) && guide.i.length > 0) {
+      const itemSources = roZH.questGuide?.is || {};
       const parts = guide.i.map(([itemId, cnt]) => {
         const itemZh = roZH.items?.[String(itemId)] || `道具#${itemId}`;
-        return `${itemZh}×${cnt}`;
+        const src = itemSources[String(itemId)];
+        let hint = '';
+        if (src?.d) {
+          const [mid, mlv, rate, mp] = src.d;
+          const mZh = roZH.monsters?.[String(mid)] || `魔物#${mid}`;
+          const mpZh = roZH.maps?.[mp] || mp;
+          hint = `（${mZh} Lv.${mlv} · ${rate}% · ${mpZh}）`;
+        } else if (src?.s) {
+          const [mp, x, y] = src.s;
+          hint = `（商店：${roZH.maps?.[mp] || mp} ${x},${y}）`;
+        } else if (src?.g) {
+          const [nm, mp, x, y] = src.g;
+          hint = `（采集/NPC：${nm} · ${roZH.maps?.[mp] || mp} ${x},${y}）`;
+        }
+        return `${itemZh}×${cnt}${hint}`;
       });
-      extras.push(`^994400所需道具：^000000${parts.join('、')}`);
+      extras.push(`^994400所需道具：^000000${parts.join('；')}`);
     }
     if (extras.length > 0) {
       description = `${description}\n${extras.join('\n')}`;
@@ -473,20 +489,49 @@ function roQuestCreateBridge(deps) {
               y: Number(q.npc_pos_y || 0),
             } : null);
         const guideHunts = Array.isArray(guide?.h)
-          ? guide.h.map(([mobId, count, spMap]) => ({
+          ? guide.h.map(([mobId, mobLv, count, spMap]) => ({
               mobId,
+              mobLv: Number(mobLv || 0),
               name: roZH.monsters?.[String(mobId)] || `魔物#${mobId}`,
               count,
               map: spMap || '',
               mapName: spMap ? (roZH.maps?.[spMap] || spMap) : '',
             }))
           : [];
+        const itemSources = roZH.questGuide?.is || {};
         const guideItems = Array.isArray(guide?.i)
-          ? guide.i.map(([itemId, count]) => ({
-              id: itemId,
-              name: roZH.items?.[String(itemId)] || `道具#${itemId}`,
-              count,
-            }))
+          ? guide.i.map(([itemId, count]) => {
+              const rawSrc = itemSources[String(itemId)] || null;
+              let source = null;
+              if (rawSrc) {
+                source = {};
+                if (rawSrc.d) {
+                  const [mid, mlv, rate, mp] = rawSrc.d;
+                  source.drop = {
+                    mobId: mid,
+                    mobName: roZH.monsters?.[String(mid)] || `魔物#${mid}`,
+                    mobLv: Number(mlv || 0),
+                    rate,
+                    map: mp,
+                    mapName: roZH.maps?.[mp] || mp,
+                  };
+                }
+                if (rawSrc.s) {
+                  const [mp, x, y] = rawSrc.s;
+                  source.shop = { map: mp, mapName: roZH.maps?.[mp] || mp, x, y };
+                }
+                if (rawSrc.g) {
+                  const [nm, mp, x, y] = rawSrc.g;
+                  source.gather = { name: nm || '采集点', map: mp, mapName: roZH.maps?.[mp] || mp, x, y };
+                }
+              }
+              return {
+                id: itemId,
+                name: roZH.items?.[String(itemId)] || `道具#${itemId}`,
+                count,
+                source,
+              };
+            })
           : [];
         const boundItems = Array.isArray(guide?.b) ? guide.b.slice() : [];
         const zhEntry = roZH.quests?.[String(qid)];

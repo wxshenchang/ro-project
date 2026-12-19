@@ -57,7 +57,9 @@ assert.equal(q7472.NpcPosY, 207);
 
 const q1100 = roQuest(1100, {{ Title: 'Sphinx', Description: [] }});
 assert.ok(q1100.Description[0].includes('击杀目标'));
-assert.ok(q1100.Description[0].includes('杰洛米×20'));
+assert.ok(q1100.Description[0].includes('杰洛米'));
+assert.ok(q1100.Description[0].includes('×20'));
+assert.ok(roZH.questGuide.is['909'].d[0] === 1002 && roZH.questGuide.is['909'].d[1] === 1);
 
 // Existing <NAVI> in 2293 is NOT duplicated
 const q2293 = roQuest(2293, {{ Title: 'Companion', Description: [] }});

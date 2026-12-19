@@ -38,23 +38,29 @@ def norm_map(name):
 
 
 def load_mob_index(world):
-    """Parse mob-index.tsv -> aegis->mobId and mobId->best spawn map."""
+    """Parse mob-index.tsv -> aegis->mobId, mobId->level, mobId->mvp, and mobId->best spawn map."""
     path = world / 'runtime/mods/navigation-server-monsters/mob-index.tsv'
     aegis_to_id = {}
+    mob_level = {}
+    mob_mvp = set()
     mob_spawns = defaultdict(lambda: defaultdict(int))
     if not path.is_file():
-        return aegis_to_id, {}
+        return aegis_to_id, mob_level, mob_mvp, {}, {}
     for line in path.read_text(encoding='utf-8', errors='ignore').splitlines():
         if not line or line.startswith('#'):
             continue
         parts = line.split('\t')
         kind = parts[0]
-        if kind == 'mob' and len(parts) >= 4 and parts[1] == 'renewal':
+        if kind == 'mob' and len(parts) >= 10 and parts[1] == 'renewal':
             try:
                 mid = int(parts[2])
+                lv = int(parts[4])
             except ValueError:
                 continue
             aegis_to_id[parts[3].upper()] = mid
+            mob_level[mid] = lv
+            if parts[9] == '1':
+                mob_mvp.add(mid)
         elif kind == 'spawn' and len(parts) >= 4:
             m = norm_map(parts[1])
             if not m or '@' in m:
@@ -69,11 +75,113 @@ def load_mob_index(world):
                 cnt = 1
             mob_spawns[mid][m] += max(1, cnt)
     best_map = {}
+    best_count = {}
     for mid, mcounts in mob_spawns.items():
-        # Prefer standard fields/dungeons with highest spawn count
         best = max(mcounts.items(), key=lambda kv: (0 if kv[0].startswith(('pvp_', 'gvg_', 'guild_')) else 1, kv[1]))
         best_map[mid] = best[0]
-    return aegis_to_id, best_map
+        best_count[mid] = best[1]
+    return aegis_to_id, mob_level, mob_mvp, best_map, best_count
+
+
+def parse_item_aegis_map(paths):
+    """Extract AegisName -> Id across item_db_*.yml."""
+    aegis_to_id = {}
+    for path in paths:
+        if not path.is_file():
+            continue
+        cur_id = 0
+        for raw in path.read_text(encoding='utf-8', errors='ignore').splitlines():
+            m = re.match(r'^  - Id:\s*(\d+)', raw)
+            if m:
+                cur_id = int(m.group(1))
+                continue
+            if cur_id and raw.startswith('    AegisName:'):
+                aegis = raw.split(':', 1)[1].strip().strip('"').strip("'")
+                if aegis:
+                    aegis_to_id[aegis.upper()] = cur_id
+    return aegis_to_id
+
+
+def parse_mob_drops(path, item_aegis, mob_level, mob_mvp, mob_best_map, mob_best_count):
+    """Parse db/re/mob_db.yml -> itemId -> best drop [mobId, mobLv, ratePct, spawnMap]."""
+    if not path.is_file():
+        return {}
+    candidates = defaultdict(list)  # itemId -> [(score, mobId, lv, ratePct, map)]
+    cur_id = 0
+    cur_lv = 1
+    in_drops = False
+    cur_drop_item = 0
+    cur_drop_rate = 0
+
+    def flush_drop():
+        nonlocal cur_drop_item, cur_drop_rate
+        if cur_id and cur_drop_item and cur_drop_rate > 0:
+            sp_map = mob_best_map.get(cur_id, '')
+            if sp_map:
+                if sp_map.startswith(('bossnia', 'pvp_', 'gvg_', 'guild_', 'new_1-', 'iz_int')):
+                    cur_drop_item = 0
+                    cur_drop_rate = 0
+                    return
+                is_mvp = cur_id in mob_mvp
+                lv = mob_level.get(cur_id, cur_lv) or 1
+                sp_cnt = mob_best_count.get(cur_id, 1)
+                rate_pct = round(cur_drop_rate / 100.0, 1)
+                if rate_pct >= 1:
+                    rate_pct = int(round(rate_pct)) if rate_pct == int(rate_pct) else rate_pct
+                # Prefer non-MVP, abundant spawns (>=5), high expected drop rate, lower level
+                abundant = 1 if sp_cnt >= 5 else 0
+                score = (0 if is_mvp else 1, abundant, cur_drop_rate * min(sp_cnt, 40), min(cur_drop_rate, 10000), -lv)
+                candidates[cur_drop_item].append((score, cur_id, lv, rate_pct, sp_map))
+        cur_drop_item = 0
+        cur_drop_rate = 0
+
+    for raw in path.read_text(encoding='utf-8', errors='ignore').splitlines():
+        line = raw.rstrip()
+        if not line or line.lstrip().startswith('#'):
+            continue
+        m = re.match(r'^  - Id:\s*(\d+)', line)
+        if m:
+            flush_drop()
+            cur_id = int(m.group(1))
+            cur_lv = 1
+            in_drops = False
+            continue
+        if not cur_id:
+            continue
+        if line.startswith('    Level:'):
+            v = line.split(':', 1)[1].strip()
+            if v.isdigit():
+                cur_lv = int(v)
+                mob_level.setdefault(cur_id, cur_lv)
+            continue
+        if line.startswith('    Drops:'):
+            in_drops = True
+            continue
+        if line.startswith('    ') and not line.startswith('      '):
+            if in_drops:
+                flush_drop()
+                in_drops = False
+            continue
+        if in_drops:
+            if line.startswith('      - '):
+                flush_drop()
+                rest = line[8:].strip()
+            else:
+                rest = line.strip()
+            kv = re.match(r'^([A-Za-z]+):\s*(.+)$', rest)
+            if kv:
+                k, v = kv.group(1), kv.group(2).strip().strip('"').strip("'")
+                if k == 'Item':
+                    cur_drop_item = int(v) if v.isdigit() else item_aegis.get(v.upper(), 0)
+                elif k == 'Rate' and v.isdigit():
+                    cur_drop_rate = int(v)
+    flush_drop()
+
+    best_drop = {}
+    for iid, cands in candidates.items():
+        best = max(cands, key=lambda x: x[0])
+        best_drop[iid] = [best[1], best[2], best[3], best[4]]
+    return best_drop
 
 
 def parse_item_db_etc(path):
@@ -271,11 +379,27 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                 disp = full_name.split('#')[0].strip()
                 script_blocks.append((full_name, disp, None, body))
 
-    # Second pass: analyze quest completions, changes, items inside each script block
+    # Second pass: analyze quest completions, changes, items, shops, and gather points
     quest_npc = {}          # qid -> (zh_name, map, x, y)
     quest_chain = set()     # qids part of multi-step chains
     quest_items = defaultdict(dict)   # qid -> {itemId: count}
     quest_bound = defaultdict(set)    # qid -> set(itemId)
+    item_shop = {}          # itemId -> [map, x, y]
+    item_gather = {}        # itemId -> [npcName, map, x, y]
+
+    shop_re = re.compile(r'^([A-Za-z0-9_.-]+),(\d+),(\d+),\d+\tshop\t[^\t]+\t[^,]+,(.+)$', re.M)
+    for fp in files:
+        txt = fp.read_text(encoding='utf-8', errors='ignore')
+        for sm in shop_re.finditer(txt):
+            mp = norm_map(sm.group(1))
+            if not mp or '@' in mp:
+                continue
+            x, y = int(sm.group(2)), int(sm.group(3))
+            for tok in sm.group(4).split(','):
+                iid_s = tok.split(':')[0].strip()
+                if iid_s.isdigit():
+                    iid = int(iid_s)
+                    item_shop.setdefault(iid, [mp, x, y])
 
     def resolve_item(token):
         t = token.strip().strip('"').strip("'")
@@ -345,8 +469,14 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                         iid = resolve_item(gm.group(1))
                         if iid:
                             quest_bound[q1].add(iid)
+        # Also detect gathering / collectible NPCs (placed NPCs that call getitem)
+        if placement:
+            for gm in getitem_re.finditer(body):
+                iid = resolve_item(gm.group(1))
+                if iid and iid not in item_gather:
+                    item_gather[iid] = [translate_npc(placement[0]), placement[1], placement[2], placement[3]]
 
-    return quest_npc, quest_chain, quest_items, quest_bound
+    return quest_npc, quest_chain, quest_items, quest_bound, item_shop, item_gather
 
 
 def extract_rathena_files(world, tmp_dir):
@@ -358,7 +488,8 @@ def extract_rathena_files(world, tmp_dir):
     docker = str(world / 'runtime/bin/docker-slim')
     cmd = [
         docker, 'exec', 'ragnarok-map', 'tar', '-cf', '-', '-C', '/rathena',
-        'db/re/quest_db.yml', 'db/re/item_db_etc.yml',
+        'db/re/quest_db.yml', 'db/re/mob_db.yml',
+        'db/re/item_db_etc.yml', 'db/re/item_db_usable.yml', 'db/re/item_db_equip.yml',
         'npc/re', 'npc/quests', 'npc/kafras', 'npc/merchants', 'npc/cities', 'npc/other',
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
@@ -375,15 +506,31 @@ def build(output_path=LOC / 'quest_guide.json'):
     items_zh = json.loads((LOC / 'items/zh-CN.json').read_text(encoding='utf-8'))
     nameplates = json.loads((LOC / 'nameplates.json').read_text(encoding='utf-8'))
 
-    mob_aegis, mob_best_map = load_mob_index(world)
+    mob_aegis, mob_level, mob_mvp, mob_best_map, mob_best_count = load_mob_index(world)
     ongoing_coords = parse_ongoing_quests_lua(world)
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         extract_rathena_files(world, tmp)
-        etc_items, item_aegis = parse_item_db_etc(tmp / 'db/re/item_db_etc.yml')
+        etc_items, etc_aegis = parse_item_db_etc(tmp / 'db/re/item_db_etc.yml')
+        item_aegis = parse_item_aegis_map([
+            tmp / 'db/re/item_db_etc.yml',
+            tmp / 'db/re/item_db_usable.yml',
+            tmp / 'db/re/item_db_equip.yml',
+        ])
+        item_aegis.update(etc_aegis)
         qdb = parse_quest_db(tmp / 'db/re/quest_db.yml', mob_aegis, item_aegis)
-        script_npc, script_chain, script_items, script_bound = parse_npc_scripts(tmp / 'npc', item_aegis, nameplates)
+        item_drops = parse_mob_drops(tmp / 'db/re/mob_db.yml', item_aegis, mob_level, mob_mvp, mob_best_map, mob_best_count)
+        script_npc, script_chain, script_items, script_bound, item_shop, item_gather = parse_npc_scripts(tmp / 'npc', item_aegis, nameplates)
+
+    # Also record quest-specific drops from quest_db.yml (higher priority for quest-only drops)
+    quest_drops_by_item = {}
+    for qid, qentry in qdb.items():
+        for dr in qentry['drops']:
+            if dr['item'] and dr['mob'] and dr['item'] not in quest_drops_by_item:
+                sp_map = mob_best_map.get(dr['mob'], '')
+                if sp_map:
+                    quest_drops_by_item[dr['item']] = [dr['mob'], mob_level.get(dr['mob'], 1), 100, sp_map]
 
     # Determine strict pure quest-item whitelist
     item_to_quests = defaultdict(set)
@@ -437,14 +584,14 @@ def build(output_path=LOC / 'quest_guide.json'):
                 npc[0] = '任务NPC'
             rec['n'] = npc
 
-        # 2. Hunting targets from quest_db.yml + real spawn maps
+        # 2. Hunting targets from quest_db.yml + real spawn maps + monster level
         qentry = qdb.get(qid)
         if qentry and qentry['targets']:
             hunts = []
             for t in qentry['targets']:
                 if t['mob'] and t['count'] > 0:
                     sp_map = t['loc'] or mob_best_map.get(t['mob'], '')
-                    hunts.append([t['mob'], t['count'], sp_map])
+                    hunts.append([t['mob'], mob_level.get(t['mob'], 0), t['count'], sp_map])
             if hunts:
                 rec['h'] = hunts
 
@@ -469,7 +616,27 @@ def build(output_path=LOC / 'quest_guide.json'):
         if rec:
             guides[str(qid)] = rec
 
-    out = {'q': guides, 'qi': quest_only_items}
+    # Build compact item source index ONLY for items required by quests
+    needed_item_ids = set()
+    for rec in guides.values():
+        for iid, _ in rec.get('i', []):
+            needed_item_ids.add(iid)
+
+    item_sources = {}
+    for iid in sorted(needed_item_ids):
+        src = {}
+        if iid in quest_drops_by_item:
+            src['d'] = quest_drops_by_item[iid]
+        elif iid in item_drops:
+            src['d'] = item_drops[iid]
+        if iid in item_shop:
+            src['s'] = item_shop[iid]
+        if 'd' not in src and 's' not in src and iid in item_gather:
+            src['g'] = item_gather[iid]
+        if src:
+            item_sources[str(iid)] = src
+
+    out = {'q': guides, 'qi': quest_only_items, 'is': item_sources}
     output_path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     stats = {
         'total_guides': len(guides),
@@ -479,6 +646,10 @@ def build(output_path=LOC / 'quest_guide.json'):
         'with_bound_items': sum(1 for r in guides.values() if 'b' in r),
         'chain_quests': sum(1 for r in guides.values() if r.get('c')),
         'quest_only_items': len(quest_only_items),
+        'item_sources': len(item_sources),
+        'item_sources_drop': sum(1 for s in item_sources.values() if 'd' in s),
+        'item_sources_shop': sum(1 for s in item_sources.values() if 's' in s),
+        'item_sources_gather': sum(1 for s in item_sources.values() if 'g' in s),
         'size_kb': round(output_path.stat().st_size / 1024, 1),
     }
     return stats

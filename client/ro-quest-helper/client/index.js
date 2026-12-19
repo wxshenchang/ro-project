@@ -262,6 +262,35 @@ const STYLE = `
 .meta-line b { color: #5c4e36; font-weight: 600; }
 .done-txt { color: #1e7e34; font-weight: 700; }
 .need-txt { color: #b25000; font-weight: 600; }
+.item-src-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    background: #f8f2e2;
+    border: 1px solid #e6dabf;
+    font-size: 11px;
+}
+.item-src-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.item-src-hint { color: #5c4e36; }
+.mini-go {
+    margin-left: auto;
+    border: 1px solid #2e7d32;
+    background: #e8f5e9;
+    color: #1b5e20;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mini-go:hover { background: #d0ebd2; }
 
 .card-actions {
     display: flex;
@@ -570,7 +599,7 @@ export default function init(parameters, api) {
 
                     // Live Hunt progress (merge live hunt_list with guideHunts)
                     const huntsToShow = q.hunts.length > 0 ? q.hunts : q.guideHunts.map((h) => ({
-                        mobId: h.mobId, name: h.name, count: 0, max: h.count, map: h.map, mapName: h.mapName,
+                        mobId: h.mobId, mobLv: h.mobLv, name: h.name, count: 0, max: h.count, map: h.map, mapName: h.mapName,
                     }));
                     if (huntsToShow.length > 0) {
                         const line = document.createElement('div');
@@ -583,29 +612,73 @@ export default function init(parameters, api) {
                             const done = h.max > 0 && h.count >= h.max;
                             const s = document.createElement('span');
                             s.className = done ? 'done-txt' : 'need-txt';
+                            const lv = h.mobLv || gMatch.mobLv || 0;
                             const loc = h.mapName || gMatch.mapName;
-                            s.textContent = `${h.name} ${h.count}/${h.max}${done ? ' ✓' : ''}${loc ? ` (${loc})` : ''}`;
+                            s.textContent = `${h.name}${lv > 0 ? ` Lv.${lv}` : ''} ${h.count}/${h.max}${done ? ' ✓' : ''}${loc ? ` (${loc})` : ''}`;
                             line.append(s);
                         }
                         card.append(line);
                     }
 
-                    // Required items with live bag counts
+                    // Required items with live bag counts AND acquisition source (drop/shop/gather) + 1-click go
                     if (q.guideItems && q.guideItems.length > 0) {
-                        const line = document.createElement('div');
-                        line.className = 'meta-line';
-                        const b = document.createElement('b');
-                        b.textContent = '所需道具：';
-                        line.append(b);
+                        const box = document.createElement('div');
+                        box.className = 'item-src-list';
                         for (const it of q.guideItems) {
                             const have = Number(inv[String(it.id)] || 0);
                             const ok = have >= it.count;
-                            const s = document.createElement('span');
-                            s.className = ok ? 'done-txt' : 'need-txt';
-                            s.textContent = `${it.name} ${have}/${it.count}${ok ? ' ✓' : ''}`;
-                            line.append(s);
+                            const row = document.createElement('div');
+                            row.className = 'item-src-row';
+
+                            const qty = document.createElement('span');
+                            qty.className = ok ? 'done-txt' : 'need-txt';
+                            qty.textContent = `${it.name} ${have}/${it.count}${ok ? ' ✓' : ''}`;
+                            row.append(qty);
+
+                            const src = it.source;
+                            if (src?.drop) {
+                                const d = src.drop;
+                                const hint = document.createElement('span');
+                                hint.className = 'item-src-hint';
+                                hint.textContent = `掉落：${d.mobName} Lv.${d.mobLv} (${d.rate}%) · ${d.mapName}`;
+                                row.append(hint);
+                                if (!ok && d.map) {
+                                    const go = document.createElement('button');
+                                    go.className = 'mini-go';
+                                    go.textContent = '📍 刷材料';
+                                    go.addEventListener('click', () => doWarp(d.map, 0, 0, `${d.mobName} (${d.mapName})`));
+                                    row.append(go);
+                                }
+                            } else if (src?.shop) {
+                                const sp = src.shop;
+                                const hint = document.createElement('span');
+                                hint.className = 'item-src-hint';
+                                hint.textContent = `商店：${sp.mapName} (${sp.x}, ${sp.y})`;
+                                row.append(hint);
+                                if (!ok && sp.map) {
+                                    const go = document.createElement('button');
+                                    go.className = 'mini-go';
+                                    go.textContent = '🛒 去购买';
+                                    go.addEventListener('click', () => doWarp(sp.map, sp.x, sp.y, `商店 (${sp.mapName})`));
+                                    row.append(go);
+                                }
+                            } else if (src?.gather) {
+                                const g = src.gather;
+                                const hint = document.createElement('span');
+                                hint.className = 'item-src-hint';
+                                hint.textContent = `采集/来源：${g.name} · ${g.mapName} (${g.x}, ${g.y})`;
+                                row.append(hint);
+                                if (!ok && g.map) {
+                                    const go = document.createElement('button');
+                                    go.className = 'mini-go';
+                                    go.textContent = '🌿 去采集';
+                                    go.addEventListener('click', () => doWarp(g.map, g.x, g.y, `${g.name} (${g.mapName})`));
+                                    row.append(go);
+                                }
+                            }
+                            box.append(row);
                         }
-                        card.append(line);
+                        card.append(box);
                     }
 
                     // Action buttons
