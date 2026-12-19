@@ -53,3 +53,11 @@ function roMapInfo(file, info) {
   if (mainTitle && mainTitle === subTitle) subTitle = '';
   return {...info, displayName, signName: {...sign, mainTitle, subTitle}};
 }
+
+function roWorldMapName(id, fallback) {
+  if (typeof id === 'string') {
+    const key = id.replace(/\.(rsw|gat)$/i, '');
+    if (Object.hasOwn(roZH.maps, key)) return roZH.maps[key];
+  }
+  return roLabel(fallback);
+}

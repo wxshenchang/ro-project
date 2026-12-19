@@ -114,5 +114,12 @@ assert.equal(roZH.items['16007'],'雷神之锤');
 assert.equal(roZH.items['11520'],'穆拉柑橘');
 assert.equal(roZH.nameplates['Miriam'],'米莉安');
 assert.equal(roZH.nameplates['Charleston 1'],'查尔斯顿1号');
+// 世界地图标签、导航/同伴面板 UI 与学院接待员变量菜单回归
+assert.equal(roWorldMapName('prontera','Prontera City'),'普隆德拉');
+assert.equal(roWorldMapName('unknown_id','Midgard'),'米德加尔特大陆');
+assert.equal(roLabel('Companions'),'同伴');
+assert.equal(roLabel('Coordinates'),'坐标');
+assert.equal(roNPC('Register for the Academy'),'报名加入学院');
+assert.equal(roNPC('Coversation finished'),'结束对话');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)

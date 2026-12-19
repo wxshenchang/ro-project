@@ -75,6 +75,12 @@ def patch(source,data):
         'static getMapInfo(a){return MapInfo[a]||null}':
         'static getMapInfo(a){return roMapInfo(a,MapInfo[a]||null)}',
         'static getMapName(a,Ge){':'static getMapName(a,Ge){const cn=roZH.maps[String(a).split(".")[0]];if(typeof cn==="string")return cn;',
+        'Ge+=`<option value="${a.id}">${a.name}</option>`':
+        'Ge+=`<option value="${a.id}">${roLabel(a.name)}</option>`',
+        'el.className="mapname";el.innerHTML=Ge.name;':
+        'el.className="mapname";el.innerHTML=roWorldMapName(Ge.id,Ge.name);',
+        'if(al===1){const tl=Ge.name.replace(" 1","").trim();':
+        'if(al===1){const tl=roWorldMapName(Ge.id,Ge.name.replace(" 1","").trim());',
         'function onGlobalAnnounce(a){':'function onGlobalAnnounce(a){a.msg=roNPC(a.msg);',
         'function onEntityTalkColor(a){':'function onEntityTalkColor(a){a.msg=roNPC(a.msg);',
         'function onEntityIdentity(a){const Ge=EntityManager.get(a.AID);if(Ge){':

@@ -70,7 +70,12 @@ export function translate(text) {
     if (!match || !match[2]) return text;
 
     const translated = lookup(match[2]);
-    return translated !== null ? `${match[1]}${translated}${match[3]}` : text;
+    if (translated !== null) return `${match[1]}${translated}${match[3]}`;
+
+    const savedComp = /^Saved companions \((\d+)\)$/.exec(match[2]);
+    if (savedComp) return `${match[1]}已保存同伴 (${savedComp[1]})${match[3]}`;
+
+    return text;
 }
 
 function isShadowRoot(node) {
