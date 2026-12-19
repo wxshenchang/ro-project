@@ -10,7 +10,7 @@ class QuestHelperTests(unittest.TestCase):
         guide = json.loads((ROOT / 'localization/quest_guide.json').read_text(encoding='utf-8'))
         self.assertGreaterEqual(len(guide['q']), 5000)
         with_npc = [r for r in guide['q'].values() if 'n' in r]
-        self.assertGreaterEqual(len(with_npc), 5000)
+        self.assertGreaterEqual(len(with_npc), 4500)
         # Ensure no empty NPC name
         for r in with_npc:
             self.assertTrue(isinstance(r['n'][0], str) and r['n'][0].strip())
@@ -24,7 +24,7 @@ class QuestHelperTests(unittest.TestCase):
         self.assertEqual(mod['name'], 'ro-quest-helper')
         npc = (ROOT / 'client/ro-quest-helper/npc/ro_quest_helper.txt').read_text(encoding='utf-8')
         self.assertIn('bindatcmd "roquest"', npc)
-        self.assertIn('MF_NOWARPTO', npc)
+        self.assertIn('MF_PVP', npc)
         self.assertIn('ITEMINFO_TYPE) == IT_ETC', npc)
         self.assertIn('compare(.@map$, "@")', npc)
         self.assertFalse((ROOT / 'client/ro-quest-helper/conf/groups.yml').exists())
@@ -46,24 +46,15 @@ const roZH = {json.dumps(data, ensure_ascii=False)};
 const loader = new Function('roZH', {json.dumps(display_src)} + '\\nreturn {{ roQuest, roQuestCreateBridge }};');
 const {{ roQuest, roQuestCreateBridge }} = loader(roZH);
 
-// 1. roQuest enriches quests missing <NAVI> without altering rewards or existing <NAVI>
+// 1. roQuest preserves original clean Chinese description in native Alt+U window
 const q7472 = roQuest(7472, {{ Title: 'First step', RewardEXP: 123, NpcPosX: 0, Description: [] }});
 assert.equal(q7472.Title, '踏入世界的第一步');
 assert.equal(q7472.RewardEXP, 123);
-assert.ok(q7472.Description[0].includes('<NAVI>[克里图拉学院职员亨]<INFO>izlude,122,207</INFO></NAVI>'));
-assert.equal(q7472.NpcNavi, 'izlude');
-assert.equal(q7472.NpcPosX, 122);
-assert.equal(q7472.NpcPosY, 207);
+assert.equal(q7472.Description[0], '去见克里图拉学院的工作人员亨。');
 
-const q1100 = roQuest(1100, {{ Title: 'Sphinx', Description: [] }});
-assert.ok(q1100.Description[0].includes('击杀目标'));
-assert.ok(q1100.Description[0].includes('杰洛米'));
-assert.ok(q1100.Description[0].includes('×20'));
+// Official <NAVI> takes priority over legacy script placements (e.g., 2294 -> prt_fild08, not new_1-3)
+assert.equal(roZH.questGuide.q['2294'].n[1], 'prt_fild08');
 assert.ok(roZH.questGuide.is['909'].d[0] === 1002 && roZH.questGuide.is['909'].d[1] === 1);
-
-// Existing <NAVI> in 2293 is NOT duplicated
-const q2293 = roQuest(2293, {{ Title: 'Companion', Description: [] }});
-assert.equal((q2293.Description[0].match(/<NAVI>/g) || []).length, 1);
 
 // 2. roQuestCreateBridge activeQuests, inventoryCounts, navigateTo
 const navCalls = [];

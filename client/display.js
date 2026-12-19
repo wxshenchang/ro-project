@@ -134,69 +134,12 @@ function roNPC(text, charName) {
 }
 
 // Keep the server's quest IDs, navigation targets, rewards and counters intact.
+// Preserve original quest descriptions untouched in native Alt+U window for easy cross-checking.
 function roQuest(id, quest) {
   const entry = roZH.quests[id];
   if (!quest || !Array.isArray(entry)) return quest;
-  const [Title, Summary, baseDesc] = entry;
-  const guide = roZH.questGuide?.q?.[String(id)];
-  let description = baseDesc;
-  let npcNavi = quest.NpcNavi;
-  let npcPosX = quest.NpcPosX;
-  let npcPosY = quest.NpcPosY;
-  if (guide) {
-    const extras = [];
-    if (Array.isArray(guide.n) && guide.n.length >= 4) {
-      const [nName, nMap, nX, nY] = guide.n;
-      if (!npcNavi && !npcPosX && !npcPosY && nMap) {
-        npcNavi = nMap;
-        npcPosX = nX;
-        npcPosY = nY;
-      }
-      if (!description.includes('<NAVI>') && nMap) {
-        const mapZh = roZH.maps?.[nMap] || nMap;
-        extras.push(`^0055FF交付位置：^000000<NAVI>[${nName || '任务NPC'}]<INFO>${nMap},${nX},${nY}</INFO></NAVI>（${mapZh} ${nX},${nY}）`);
-      }
-    }
-    if (Array.isArray(guide.h) && guide.h.length > 0) {
-      const parts = guide.h.map(([mobId, mobLv, cnt, spMap]) => {
-        const mobZh = roZH.monsters?.[String(mobId)] || `魔物#${mobId}`;
-        const lvTxt = mobLv > 0 ? ` Lv.${mobLv}` : '';
-        const mapZh = spMap ? (roZH.maps?.[spMap] || spMap) : '';
-        return mapZh ? `${mobZh}${lvTxt}×${cnt}（${mapZh}）` : `${mobZh}${lvTxt}×${cnt}`;
-      });
-      extras.push(`^007700击杀目标：^000000${parts.join('、')}`);
-    }
-    if (Array.isArray(guide.i) && guide.i.length > 0) {
-      const itemSources = roZH.questGuide?.is || {};
-      const parts = guide.i.map(([itemId, cnt]) => {
-        const itemZh = roZH.items?.[String(itemId)] || `道具#${itemId}`;
-        const src = itemSources[String(itemId)];
-        let hint = '';
-        if (src?.d) {
-          const [mid, mlv, rate, mp] = src.d;
-          const mZh = roZH.monsters?.[String(mid)] || `魔物#${mid}`;
-          const mpZh = roZH.maps?.[mp] || mp;
-          hint = `（${mZh} Lv.${mlv} · ${rate}% · ${mpZh}）`;
-        } else if (src?.s) {
-          const [mp, x, y] = src.s;
-          hint = `（商店：${roZH.maps?.[mp] || mp} ${x},${y}）`;
-        } else if (src?.g) {
-          const [nm, mp, x, y] = src.g;
-          hint = `（采集/NPC：${nm} · ${roZH.maps?.[mp] || mp} ${x},${y}）`;
-        }
-        return `${itemZh}×${cnt}${hint}`;
-      });
-      extras.push(`^994400所需道具：^000000${parts.join('；')}`);
-    }
-    if (extras.length > 0) {
-      description = `${description}\n${extras.join('\n')}`;
-    }
-  }
-  const out = {...quest, Title, Summary, Description: [description]};
-  if (npcNavi !== quest.NpcNavi) out.NpcNavi = npcNavi;
-  if (npcPosX !== quest.NpcPosX) out.NpcPosX = npcPosX;
-  if (npcPosY !== quest.NpcPosY) out.NpcPosY = npcPosY;
-  return out;
+  const [Title, Summary, description] = entry;
+  return {...quest, Title, Summary, Description: [description]};
 }
 
 function roTranslateDescLines(text) {
@@ -655,24 +598,26 @@ function roQuestCreateBridge(deps) {
       if (!nav.__active && typeof nav.append === 'function') {
         nav.append();
       }
-      const root = nav.getRoot?.();
-      if (root) {
-        const ws = root.querySelector('.search-workspace');
-        const acts = root.querySelector('.search-actions');
-        const mc = root.querySelector('.map-container');
-        if (ws) ws.style.display = 'none';
-        if (acts) acts.style.display = 'none';
-        if (mc) mc.style.display = 'flex';
+      if (typeof nav.show === 'function') {
+        nav.show();
       }
       const endMap = normMap(map);
+      const ex = Number(x) | 0;
+      const ey = Number(y) | 0;
+      const disp = label || `${roZH.maps?.[endMap] || endMap} (${ex}, ${ey})`;
+      if (typeof nav.setNaviInfo === 'function') {
+        nav.uid = `${endMap},${ex},${ey}`;
+        nav.setNaviInfo(`${endMap},${ex},${ey}`, disp);
+        return true;
+      }
       nav.navigateTo({
         startMap,
         startX: pc.position?.[0] | 0,
         startY: pc.position?.[1] | 0,
         endMap,
-        endX: Number(x) | 0,
-        endY: Number(y) | 0,
-        displayName: label || `${roZH.maps?.[endMap] || endMap} (${x | 0}, ${y | 0})`,
+        endX: ex,
+        endY: ey,
+        displayName: disp,
       });
       return true;
     },

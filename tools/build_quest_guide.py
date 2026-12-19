@@ -436,9 +436,11 @@ def parse_npc_scripts(npc_root, item_aegis, nameplates):
                     quest_chain.add(q1)
                     if q2:
                         quest_chain.add(q2)
-                if op in ('completequest', 'changequest', 'erasequest'):
+                if op in ('completequest', 'changequest'):
                     if placement and q1 not in quest_npc:
-                        quest_npc[q1] = [translate_npc(placement[0]), placement[1], placement[2], placement[3]]
+                        # Skip legacy novice ground if a newer placement may exist later
+                        if not placement[1].startswith('new_1-'):
+                            quest_npc[q1] = [translate_npc(placement[0]), placement[1], placement[2], placement[3]]
                     # Inspect nearby lines (-18 .. +8) for delitem/countitem and script variables
                     win_start = max(0, li - 18)
                     win_end = min(len(lines), li + 8)
@@ -565,20 +567,26 @@ def build(output_path=LOC / 'quest_guide.json'):
     guides = {}
     for qid in sorted(all_qids):
         rec = {}
-        # 1. Delivery NPC: script completion NPC -> existing <NAVI> in quests.json -> OngoingQuests.lub
-        npc = script_npc.get(qid)
-        if not npc:
-            qz = quests_zh.get(str(qid))
-            if qz:
-                nm = navi_re.search(qz[2]) or navi_re.search(qz[1])
-                if nm:
-                    mp = norm_map(nm.group(2))
-                    if mp and '@' not in mp:
-                        npc = [nm.group(1).strip('[]'), mp, int(nm.group(3)), int(nm.group(4))]
+        # 1. Delivery NPC priority:
+        #    (1) Official <NAVI> tag in quests.json
+        #    (2) Official OngoingQuests.lub NpcNavi/NpcPosX/NpcPosY
+        #    (3) Fallback to script completequest/changequest NPC
+        npc = None
+        qz = quests_zh.get(str(qid))
+        if qz:
+            nm = navi_re.search(qz[2]) or navi_re.search(qz[1])
+            if nm:
+                mp = norm_map(nm.group(2))
+                if mp and '@' not in mp:
+                    npc = [nm.group(1).strip('[]'), mp, int(nm.group(3)), int(nm.group(4))]
         if not npc and qid in ongoing_coords:
             mp, x, y = ongoing_coords[qid]
             if '@' not in mp:
-                npc = ['任务目标', mp, x, y]
+                sn = script_npc.get(qid)
+                nname = sn[0] if (sn and sn[1] == mp) else '任务目标'
+                npc = [nname, mp, x, y]
+        if not npc:
+            npc = script_npc.get(qid)
         if npc:
             if not npc[0]:
                 npc[0] = '任务NPC'

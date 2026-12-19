@@ -35,7 +35,7 @@ OnCmd:
 			dispbottom "@@reply " + .@req$ + " 1/1 err:nomap";
 			end;
 		}
-		if (getmapflag(.@map$, MF_NOWARPTO)) {
+		if (getmapflag(.@map$, MF_PVP) || getmapflag(.@map$, MF_GVG)) {
 			dispbottom "@@reply " + .@req$ + " 1/1 err:nowarp";
 			end;
 		}
