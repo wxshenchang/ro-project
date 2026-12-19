@@ -36,6 +36,14 @@ const BG_ASPECT_CSS = `
     background-size: 100% 100% !important;
     background-repeat: no-repeat !important;
 }
+/* Clamp plugin windows (e.g. Database) inside narrow mobile viewports so the close (×) button stays visible */
+@media (max-width: 520px) {
+    div[data-plugin][data-window] {
+        max-width: calc(100vw - 12px) !important;
+        max-height: calc(100dvh - 80px) !important;
+        left: 6px !important;
+    }
+}
 `;
 // 保留拉丁界面字体，补充主流系统简体中文字体回退栈
 const ZH_FONT_STACK = 'Tahoma, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif';
@@ -578,6 +586,13 @@ export default function initialize(parameters, api) {
             state.styles.add(style);
         }
 
+        if (name === 'ragnarok-controls') {
+            const ctrlStyle = document.createElement('style');
+            ctrlStyle.textContent = 'dialog .footer{position:sticky!important;bottom:-20px!important;background:inherit!important;padding:10px 0 8px!important;border-top:1px solid rgba(138,121,90,0.35)!important;z-index:2!important;}';
+            root.append(ctrlStyle);
+            state.styles.add(ctrlStyle);
+        }
+
         // 按组件挂载观察器与字体样式，不观察全局文档
         attachRoot(root, state);
         if (host !== root && !state.isPlayerText) {
@@ -639,11 +654,14 @@ export default function initialize(parameters, api) {
         }
     }
 
-    // These two built-in plugins mount outside the game UI component tree.
+    // Built-in & plugin windows mounted outside the game UI component tree.
     function mountExtras() {
         for (const name of ['ragnarok-controls', 'ragnarok-mobile']) {
             const host = document.getElementById(name);
             if (host?.shadowRoot) mountComponent({name, host, root:host.shadowRoot});
+        }
+        for (const host of document.querySelectorAll('div[data-plugin][data-window]')) {
+            if (host.shadowRoot) mountComponent({name: `plugin:${host.dataset.window}`, host, root: host.shadowRoot});
         }
     }
     mountExtras();
