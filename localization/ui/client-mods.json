@@ -213,5 +213,15 @@
   "Prontera Market Street": "普隆德拉商店街",
   "Market Street": "商店街",
   "Destroyed Verus": "毁灭的贝鲁兹",
-  "Encroached Geffenia": "被侵蚀的吉芬尼亚"
+  "Encroached Geffenia": "被侵蚀的吉芬尼亚",
+  "Display settings": "显示设置",
+  "Phone layout": "移动端布局",
+  "Auto — desktop layout here": "自动 — 当前为桌面布局",
+  "Auto — phone layout here": "自动 — 当前为移动端布局",
+  "Off — desktop layout": "关闭 — 桌面布局",
+  "Control size": "控件大小",
+  "Auto chooses the phone layout on a touch screen whose short side is 900 pixels or less; this screen does not. Phone and desktop window positions are saved separately. Changing layout mode takes effect when you reload the game.": "“自动”会在短边不超过 900 像素的触屏设备上启用移动端布局；当前屏幕不符合该条件。移动端与桌面端的窗口位置会分开保存。更改布局模式后需刷新游戏生效。",
+  "Auto chooses the phone layout on a touch screen whose short side is 900 pixels or less; this screen matches. Phone and desktop window positions are saved separately. Changing layout mode takes effect when you reload the game.": "“自动”会在短边不超过 900 像素的触屏设备上启用移动端布局；当前屏幕符合该条件。移动端与桌面端的窗口位置会分开保存。更改布局模式后需刷新游戏生效。",
+  "Save and reload": "保存并刷新",
+  "Browser storage is unavailable; changes apply only for this session.": "浏览器存储不可用，更改仅在本次会话生效。"
 }
