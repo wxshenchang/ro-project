@@ -88,6 +88,8 @@ def patch(source,data):
         'NpcBox_default.setText(a.msg,a.NAID)':'NpcBox_default.setText(roNPC(a.msg),a.NAID)',
         'NpcMenu_default.setMenu(a.msg,a.NAID)':'NpcMenu_default.setMenu(a.msg.split(":").map(roNPC).join(":"),a.NAID)',
         'return MsgStringTable[a]}static getMessageEmotionCSV':'return roLabel(MsgStringTable[a])}static getMessageEmotionCSV',
+        'Map_default=Preferences.get("Map",{fog:true,lightmap:true,smoothlight:1,effect:true,mineffect:false,miss:true,aura:1,footprintmine:false,showname:true},1.1)':
+        'Map_default=Preferences.get("Map",{fog:false,lightmap:true,smoothlight:1,effect:true,mineffect:false,miss:true,aura:1,footprintmine:false,showname:true},1.2)',
     }
     for old,new in replacements.items():
         if text.count(old)!=1: raise ValueError('补丁锚点变化 '+old)
