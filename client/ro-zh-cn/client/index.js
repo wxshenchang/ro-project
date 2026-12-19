@@ -6,6 +6,37 @@ const hasOwn = Object.prototype.hasOwnProperty;
 
 const FONT_STYLE_ATTR = 'data-ro-zh-font-style';
 const FONT_SCOPE_ATTR = 'data-ro-zh-font-scope';
+const BG_STYLE_ATTR = 'data-ro-zh-bg-style';
+// 登录与加载背景图保留原比例居中显示（暗色衬底，禁止宽屏拉伸变形）
+const BG_ASPECT_CSS = `
+.ro-background {
+    background-color: #0b0d12 !important;
+}
+.ro-background[data-ro-tiled="false"] {
+    background-size: contain !important;
+    background-position: center center !important;
+    background-repeat: no-repeat !important;
+}
+.ro-background[data-ro-tiled="true"] {
+    width: min(100vw, calc(100vh * 4 / 3)) !important;
+    height: min(100vh, calc(100vw * 3 / 4)) !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    grid-template-rows: repeat(3, 1fr) !important;
+    box-shadow: 0 0 0 100vmax #0b0d12 !important;
+    overflow: hidden !important;
+}
+.ro-background[data-ro-tiled="true"] > div {
+    width: 100% !important;
+    height: 100% !important;
+    float: none !important;
+    background-size: 100% 100% !important;
+    background-repeat: no-repeat !important;
+}
+`;
 // 保留拉丁界面字体，补充主流系统简体中文字体回退栈
 const ZH_FONT_STACK = 'Tahoma, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif';
 
@@ -597,6 +628,17 @@ export default function initialize(parameters, api) {
         unmountByHost(component?.host ?? component?.root);
     };
 
+    let bgStyleEl = null;
+    if (typeof document !== 'undefined' && document.head) {
+        bgStyleEl = document.head.querySelector(`style[${BG_STYLE_ATTR}="1"]`);
+        if (!bgStyleEl) {
+            bgStyleEl = document.createElement('style');
+            bgStyleEl.setAttribute(BG_STYLE_ATTR, '1');
+            bgStyleEl.textContent = BG_ASPECT_CSS;
+            document.head.append(bgStyleEl);
+        }
+    }
+
     // These two built-in plugins mount outside the game UI component tree.
     function mountExtras() {
         for (const name of ['ragnarok-controls', 'ragnarok-mobile']) {
@@ -615,6 +657,10 @@ export default function initialize(parameters, api) {
 
     api.cleanup(() => {
         disposed = true;
+        if (bgStyleEl) {
+            bgStyleEl.remove();
+            bgStyleEl = null;
+        }
         if (typeof unsubMap === 'function') unsubMap();
         if (typeof unsubAppend === 'function') unsubAppend();
         if (typeof unsubRemove === 'function') unsubRemove();
