@@ -2,9 +2,18 @@
 function roLabel(text) {
   return Object.hasOwn(roZH.ui, text) ? roZH.ui[text] : text;
 }
-function roNPC(text) {
+function roNPC(text, charName) {
   if (typeof text !== 'string') return text;
   if (Object.hasOwn(roZH.npc, text)) return roZH.npc[text];
+  const name = typeof charName === 'string' && charName
+    ? charName
+    : (typeof SessionStorage_default !== 'undefined' && SessionStorage_default?.Entity?.display?.name) || '';
+  if (name && text.includes(name)) {
+    const templated = text.replaceAll(name, '{character_name}');
+    if (Object.hasOwn(roZH.npc, templated)) {
+      return roZH.npc[templated].replaceAll('{character_name}', () => name);
+    }
+  }
   const match = /^I am ([^<>\r\n]{1,24})!$/u.exec(text);
   if (match) return roZH.npc['I am {character_name}!'].replace('{character_name}', () => match[1]);
   return text;

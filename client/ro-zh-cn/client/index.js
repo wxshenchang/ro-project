@@ -75,7 +75,93 @@ export function translate(text) {
     const savedComp = /^Saved companions \((\d+)\)$/.exec(match[2]);
     if (savedComp) return `${match[1]}已保存同伴 (${savedComp[1]})${match[3]}`;
 
+    const dynamic = translateDynamic(match[2]);
+    if (dynamic !== null) return `${match[1]}${dynamic}${match[3]}`;
+
     return text;
+}
+
+function translateJobLabel(job) {
+    const spaced = job.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return lookup(job) ?? lookup(spaced) ?? job;
+}
+
+function translateDynamic(core) {
+    let m;
+    if ((m = /^(.+?) - ready to be reborn$/.exec(core))) {
+        return `${m[1]} - 可以转生`;
+    }
+    if ((m = /^(.+?) - not ready yet: needs base 99 and job 50\.$/.exec(core))) {
+        return `${m[1]} - 尚未就绪：需基本等级 99 且职业等级 50。`;
+    }
+    if ((m = /^Delete (.+?) permanently\?$/.exec(core))) {
+        return `永久删除 ${m[1]}？`;
+    }
+    if ((m = /^Rebirth (.+?) as a High Novice\?$/.exec(core))) {
+        return `将 ${m[1]} 转生为进阶初心者？`;
+    }
+    if ((m = /^Advance (.+?) straight to its transcendent class\?$/.exec(core))) {
+        return `让 ${m[1]} 直接晋升为进阶二转职业？`;
+    }
+    if ((m = /^Skills — (.+?) \(([^)]+)\)$/.exec(core))) {
+        return `技能 — ${m[1]}（${translateJobLabel(m[2])}）`;
+    }
+    if ((m = /^Skills — (.+)$/.exec(core))) {
+        return `技能 — ${m[1]}`;
+    }
+    if ((m = /^(\d+) of (\d+) selected( — using the full class list)?\. Right-click a skill for its description\.$/.exec(core))) {
+        const suffix = m[3] ? ' — 当前使用全职业默认列表' : '';
+        return `已选 ${m[1]}/${m[2]} 项${suffix}。右键点击技能可查看说明。`;
+    }
+    if ((m = /^(.+?) · (.+?) job$/.exec(core))) {
+        return `${translateJobLabel(m[1])} · ${lookup(m[2]) ?? m[2]}`;
+    }
+    if ((m = /^(.+?) \(live at Lv\.(\d+)\)$/.exec(core))) {
+        return `${translateJobLabel(m[1])}（当前 Lv.${m[2]}）`;
+    }
+    if ((m = /^(.+?) is down\. Revive it with Resurrection or a Yggdrasil Leaf\.$/.exec(core))) {
+        return `${m[1]} 已倒下。请使用复活术或天地树叶子复活。`;
+    }
+    if ((m = /^Choose which skills (.+?) may use$/.exec(core))) {
+        return `选择 ${m[1]} 可使用的技能`;
+    }
+    if ((m = /^Draft a (.+?) \(always (male|female)\)$/.exec(core))) {
+        return `招募 ${translateJobLabel(m[1])}（仅限${m[2] === 'male' ? '男性' : '女性'}）`;
+    }
+    if ((m = /^Draft a (.+)$/.exec(core))) {
+        return `招募 ${translateJobLabel(m[1])}`;
+    }
+    if ((m = /^Take back: (.+)$/.exec(core))) {
+        return `收回：${lookup(m[1]) ?? m[1]}`;
+    }
+    if ((m = /^Carry as spare: (.+)$/.exec(core))) {
+        return `收入备用：${lookup(m[1]) ?? m[1]}`;
+    }
+    if ((m = /^Put on: (.+)$/.exec(core))) {
+        return `穿戴：${m[1]}`;
+    }
+    if ((m = /^Total: (.+)$/.exec(core))) {
+        return `总计：${m[1]}`;
+    }
+    if ((m = /^You have (.+)$/.exec(core))) {
+        return `你当前拥有：${m[1]}`;
+    }
+    if ((m = /^Not enough: (.+)$/.exec(core))) {
+        return `不足：${m[1]}`;
+    }
+    if ((m = /^No monster called "(.+)"\.$/.exec(core))) {
+        return `未找到名为“${m[1]}”的魔物。`;
+    }
+    if ((m = /^Companions are hired from a Companion Recruiter, beside the healer in each town\.(?: The fee for you is (.+?)\.)? Your saved companions can still be called back from the Party tab\.$/.exec(core))) {
+        const fee = m[1] ? `你当前的雇佣费用为 ${m[1]}。` : '';
+        return `同伴需在各城镇治疗师旁的同伴招募官处雇佣。${fee}你已保存的同伴仍可在“队伍”页签中重新召唤。`;
+    }
+    if ((m = /^Hire a companion of your own class tier, at your level\. It joins your party at once\.(?: Fee: (.+?)\.)?( There is nobody to hire for your tier right now\.)?$/.exec(core))) {
+        const fee = m[1] ? `费用：${m[1]}。` : '';
+        const none = m[2] ? '当前没有与你同阶位的可雇佣同伴。' : '';
+        return `雇佣一名与你同阶位、同等级的同伴，它会立即加入你的队伍。${fee}${none}`;
+    }
+    return null;
 }
 
 function isShadowRoot(node) {

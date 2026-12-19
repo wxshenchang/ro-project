@@ -121,5 +121,14 @@ assert.equal(roLabel('Companions'),'同伴');
 assert.equal(roLabel('Coordinates'),'坐标');
 assert.equal(roNPC('Register for the Academy'),'报名加入学院');
 assert.equal(roNPC('Coversation finished'),'结束对话');
+// 动态角色名模板匹配 + 内置客户端插件（同伴全页签/造型师/UI缩放/资料库）回归
+assert.equal(roNPC('Let me see... Your name is... test14564561ff.','test14564561ff'),'让我看看……你的名字是……test14564561ff。');
+assert.equal(roLabel('% / emergency'),'% / 紧急');
+assert.equal(roLabel('% / until'),'% / 恢复至');
+assert.equal(roLabel('No saved companions yet.'),'暂无已保存的同伴。');
+assert.equal(roLabel('No companion is summoned right now.'),'当前没有已召唤的同伴。');
+assert.equal(roLabel('Stylist'),'造型师');
+assert.equal(roLabel('UI Scale'),'界面缩放');
+assert.equal(roLabel('Database'),'资料库');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
