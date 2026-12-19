@@ -52,8 +52,8 @@
 | `client/admin-zh-cn/` | 管理后台中文词表与前端注入脚本源文件（线上部署于 `/var/www/ro-admin-zh/`） |
 | `server/` | 服务端配置与纯服务端模组（如 `ro-mob-info`、`ro-solo-quests` 等） |
 | `tools/` | 构建、校验、备份、账号注册与运维脚本 |
-| `tests/` | 单元测试（39 个 `unittest` 用例）与 Chrome 无头浏览器冒烟测试（`tests/browser.cjs`） |
-| `docs/` | 专题文档与交接记录（`network.md`、`map-signs.md`、`terminology-audit.md`、`CODEX-HANDOFF.md`） |
+| `tests/` | 单元测试（33 个 `unittest` 用例）与 Chrome 无头浏览器冒烟测试（`tests/browser.cjs`） |
+| `docs/` | 专题文档（`network.md`、`map-signs.md`、`terminology-audit.md`、`batch8-release.md`） |
 | `runtime/` | **仅运行态，严禁入库**：游戏世界、容器数据卷、GRF、日志与临时任务目录 |
 
 ---

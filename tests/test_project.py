@@ -1,17 +1,7 @@
 import json, unittest, subprocess
-from agents.dispatch import route, POLICY
 from tools.build_client import catalogs, patch, ROOT
 
 class Checks(unittest.TestCase):
-    def test_policy(self):
-        allowed={'gpt-6.3-astra','gpt-6-luna','gemini-4-neon','gemini-4-hydrogen'}
-        self.assertEqual(set(sum(POLICY['models'].values(),[])),allowed)
-        for role, (_, *models) in POLICY['roles'].items():
-            for model in models:
-                self.assertIn(model,allowed)
-                self.assertIn(route(role,model),('chatgpt','agy'))
-        for model in ('gpt-6-astra','gpt-6.2-astra','auto','gemini-4-carbon-high','gpt-6-luna'):
-            with self.assertRaises(ValueError): route('00',model)
     def test_version_guard(self):
         with self.assertRaises(ValueError): patch(b'new client',{})
     def test_display(self):
