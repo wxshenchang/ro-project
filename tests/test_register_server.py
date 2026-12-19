@@ -137,3 +137,35 @@ class RegisterServerTests(unittest.TestCase):
         self.assertIn("group_id,birthdate", sql)
         self.assertIn("0,'2000-01-01'", sql)
         self.assertNotIn('alice_01', sql)  # hex-encoded, no raw SQL literal
+
+    def test_cashpoints_admin_proxy_guard_and_validation(self):
+        from tools.register_server import CashPointsAdminService
+        svc, _ = self._make_service({'enabled': True})
+        cash_svc = CashPointsAdminService()
+        calls = []
+        cash_svc.list_state = lambda: (200, {'ok': True, 'accounts': [{'account_id': 2000001, 'userid': 'p1', 'cash_points': 100}], 'logs': []})
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(svc, cash_svc))
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(httpd.server_close)
+        base = f'http://127.0.0.1:{port}'
+
+        # Without X-RO-Admin-Proxy header -> 403 Forbidden
+        with self.assertRaises(error.HTTPError) as ctx:
+            request.urlopen(base + '/api/admin/cashpoints')
+        self.assertEqual(ctx.exception.code, 403)
+
+        # With X-RO-Admin-Proxy header -> 200 OK
+        req = request.Request(base + '/api/admin/cashpoints', headers={'X-RO-Admin-Proxy': '1'})
+        with request.urlopen(req) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(payload['ok'])
+            self.assertEqual(payload['accounts'][0]['cash_points'], 100)
+
+        # Parameter validation rejects delta=0 and invalid account_id
+        st1, p1 = cash_svc.adjust({'account_id': 1, 'delta': 100})
+        self.assertEqual(st1, 400)
+        st2, p2 = cash_svc.adjust({'account_id': 2000001, 'delta': 0})
+        self.assertEqual(st2, 400)

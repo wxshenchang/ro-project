@@ -1,0 +1,216 @@
+# RO Project — 独立在线点券商城目录 (ro-cash-shop)
+# 使用账号点券 #CASHPOINTS（无需真实支付，由管理后台「点券充值」统一发放与管理）
+Header:
+  Type: ITEM_CASH_DB
+  Version: 1
+
+Body:
+  - Tab: Hot
+    Items:
+      - Item: Boarding_Halter          # 坐骑用缰绳（全职业永久坐骑）
+        Price: 200
+      - Item: Battle_Manual_X3         # 原野指南300%
+        Price: 60
+      - Item: HE_Battle_Manual         # HE战斗指南
+        Price: 40
+      - Item: Job_Manual50             # 职业战斗指南
+        Price: 30
+      - Item: HE_Bubble_Gum            # HE泡泡口香糖（掉宝翻倍）
+        Price: 40
+      - Item: Token_Of_Siegfried_Box   # 齐格弗里德之证箱（原地复活）
+        Price: 50
+      - Item: Yggdrasilberry_Box_      # 天地树果实10个箱
+        Price: 40
+      - Item: Blacksmith_Blessing      # 铁匠祝福（高精炼防爆）
+        Price: 80
+      - Item: Max_Weight_Up_Scroll     # 健身通行证（永久加负重）
+        Price: 60
+      - Item: Premium_Reset_Stone      # 高级重置石头
+        Price: 30
+      - Item: Kafra_Card_Box           # 卡普拉卡片箱（随身仓库）
+        Price: 25
+      - Item: Giant_Fly_Wing_Box       # 巨大苍蝇翅膀箱（组队瞬移）
+        Price: 25
+
+  - Tab: Scrolls
+    Items:
+      - Item: Enriched_Oridecon        # 浓缩神之金属
+        Price: 20
+      - Item: Enriched_Elunium         # 浓缩铝
+        Price: 20
+      - Item: Enriched_Oridecon_Box    # 浓缩神之金属箱
+        Price: 90
+      - Item: Enriched_Elunium_Box     # 浓缩铝箱
+        Price: 90
+      - Item: HD_Oridecon              # 高密度神之金属
+        Price: 35
+      - Item: HD_Elunium               # 高密度铝
+        Price: 35
+      - Item: HD_Carnium               # 高密度混沌金属
+        Price: 50
+      - Item: HD_Bradium               # 高密度魔力之石
+        Price: 50
+      - Item: Blacksmith_Blessing      # 铁匠祝福
+        Price: 80
+      - Item: Guarantee_Weapon_7Up     # +7武器精炼票券
+        Price: 120
+      - Item: Guarantee_Armor_7Up      # +7铠甲精炼票券
+        Price: 120
+      - Item: Guarantee_Weapon_8Up     # +8武器精炼票券
+        Price: 200
+      - Item: Guarantee_Armor_8Up      # +8铠甲精炼票券
+        Price: 200
+      - Item: Guarantee_Weapon_9Up     # +9武器精炼票券
+        Price: 320
+      - Item: Guarantee_Armor_9Up      # +9铠甲精炼票券
+        Price: 320
+      - Item: Guarantee_Weapon_11Up    # +11武器精炼票券
+        Price: 600
+      - Item: Guarantee_Armor_11Up     # +11铠甲精炼票券
+        Price: 600
+
+  - Tab: Consumables
+    Items:
+      - Item: Battle_Manual_Box        # 战斗指南箱
+        Price: 120
+      - Item: Bubble_Gum_Box           # 泡泡口香糖箱
+        Price: 120
+      - Item: Str_Dish_Box             # +10力量料理箱
+        Price: 40
+      - Item: Agi_Dish_Box             # +10敏捷料理箱
+        Price: 40
+      - Item: Vit_Dish_Box             # +10体质料理箱
+        Price: 40
+      - Item: Int_Dish_Box             # +10智力料理箱
+        Price: 40
+      - Item: Dex_Dish_Box             # +10灵巧料理箱
+        Price: 40
+      - Item: Luk_Dish_Box             # +10幸运料理箱
+        Price: 40
+      - Item: G_Almighty               # 真万能（全属性+10/攻魔+30）
+        Price: 15
+      - Item: Enrich_Celermine_Juice   # 攻速增加浓缩汁
+        Price: 15
+      - Item: Guarana_Candy            # 瓜拿那糖果（永久加速体验）
+        Price: 10
+      - Item: Yggdrasilberry_Box       # 天地树果实箱
+        Price: 20
+      - Item: Light_White_Pot_Box      # 轻型白色药水箱
+        Price: 15
+      - Item: Savage_BBQ               # 烤野猪（STR+20）
+        Price: 12
+      - Item: Wug_Blood_Cocktail       # 狼血鸡尾酒（INT+20）
+        Price: 12
+      - Item: Minor_Brisket            # 小牛排炖菜（VIT+20）
+        Price: 12
+      - Item: Siroma_Icetea            # 小雪兽冰茶（DEX+20）
+        Price: 12
+      - Item: Drocera_Herb_Stew        # 捕虫草药草煎（AGI+20）
+        Price: 12
+      - Item: Petti_Tail_Noodle        # 毕帝特龙尾面（LUK+20）
+        Price: 12
+      - Item: Blessing_10_Scroll_Box   # 天赐Lv.10卷轴箱
+        Price: 25
+      - Item: Inc_Agi_10_Scroll_Box    # 加速Lv.10卷轴箱
+        Price: 25
+      - Item: Aspersio_5_Scroll        # 洒水祈福Lv.5卷轴
+        Price: 8
+      - Item: Assumptio_5_Scroll       # 圣母之祈福Lv.5卷轴
+        Price: 8
+      - Item: Wind_Walk_10_Scroll      # 风之步Lv.10卷轴
+        Price: 8
+      - Item: Adrenaline_Scroll        # 速度激发Lv.5卷轴
+        Price: 10
+      - Item: Insurance_Package        # 生命保险证箱（死亡不掉经验）
+        Price: 30
+      - Item: Convex_Mirror_Box        # 凸面镜子箱（寻MVP神物）
+        Price: 30
+      - Item: Megaphone_               # 全服扩音器
+        Price: 10
+
+  - Tab: Permanent
+    Items:
+      - Item: Bravery_Bag              # 冒险者背包（经典毕业披肩）
+        Price: 450
+      - Item: Fallen_Angel_Wing        # 堕落天使翅膀
+        Price: 500
+      - Item: FaceWorm_Skin_           # 巨蛇皮（带洞）
+        Price: 350
+      - Item: White_Wing_Brooch        # 白色翅膀胸针
+        Price: 180
+      - Item: Black_wing_Brooch        # 黑色翅膀胸针
+        Price: 180
+      - Item: Alice_Doll               # 爱丽丝玩偶（对Boss增伤）
+        Price: 220
+      - Item: Ear_Of_Angel's_Wing      # 天使翅膀耳朵
+        Price: 180
+      - Item: Robo_Eye                 # 机器人眼睛
+        Price: 180
+      - Item: Antique_Pipe             # 绅士的烟斗
+        Price: 150
+      - Item: Pecopeco_Hairband        # 大嘴鸟发带（常驻移速）
+        Price: 200
+      - Item: L_Magestic_Goat2         # 巨大威严山羊头盔
+        Price: 260
+      - Item: Blush_Of_Groom           # 新郎的红晕
+        Price: 150
+      - Item: Mercury_Helm             # 水星升翼
+        Price: 280
+
+  - Tab: Limited
+    Items:
+      - Item: C_Invisible_Cap          # (服饰) 隐形便帽
+        Price: 100
+      - Item: T_Valkyrie_Feather_Band  # (服饰) 女武神羽毛发带
+        Price: 160
+      - Item: Butterfly_Wing_Ear       # (服饰) 蝴蝶翅膀耳朵
+        Price: 120
+      - Item: C_Little_Angel_Doll      # (服饰) 小天使人偶
+        Price: 180
+      - Item: C_Darkness_Helm          # (服饰) 黑暗头盔
+        Price: 180
+      - Item: C_White_Cat_Hood         # (服饰) 白色猫兜帽
+        Price: 180
+      - Item: C_Rabbit_Ear_Hat         # (服饰) 兔耳帽
+        Price: 160
+      - Item: C_Chick_Hat              # (服饰) 小鸡帽
+        Price: 150
+      - Item: C_Rainbow_Feather_Deco   # (服饰) 彩虹羽毛发饰
+        Price: 180
+      - Item: C_Poring_Mascot_Costume  # (服饰) 波利吉祥物装
+        Price: 220
+      - Item: C_Devil_Wing             # (服饰) 小恶魔翅膀
+        Price: 260
+      - Item: C_Cupid_Wing_Pink        # (服饰) 丘比特粉色翅膀
+        Price: 260
+      - Item: C_Poring_Bag             # (服饰) 波利包包
+        Price: 200
+      - Item: C_Wings_of_Uriel         # (服饰) 乌列尔之翼
+        Price: 300
+      - Item: C_Thanatos_Sword         # (服饰) 塔纳托斯之剑
+        Price: 300
+      - Item: C_Magic_Circle           # (服饰) 魔法圆环
+        Price: 280
+      - Item: C_Full_BloomCherry_Tree  # (服饰) 盛开樱花树
+        Price: 280
+      - Item: C_Subject_Aura           # (服饰) 实验体光环
+        Price: 260
+
+  - Tab: Sale
+    Items:
+      - Item: Battle_Manual            # 战斗指南（新人尝鲜）
+        Price: 5
+      - Item: Bubble_Gum               # 泡泡口香糖（新人尝鲜）
+        Price: 5
+      - Item: Token_Of_Siegfried       # 齐格弗里德之证（单张）
+        Price: 5
+      - Item: Yggdrasilberry           # 天地树果实（单颗）
+        Price: 2
+      - Item: Kafra_Card               # 卡普拉卡片（单张）
+        Price: 3
+      - Item: Giant_Fly_Wing           # 巨大苍蝇翅膀（单张）
+        Price: 3
+      - Item: Neuralizer               # 技能洗点棒（单根）
+        Price: 10
+      - Item: Boarding_Halter          # 坐骑用缰绳（特惠价）
+        Price: 100

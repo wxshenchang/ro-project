@@ -473,7 +473,156 @@ class RegistrationService:
         }
 
 
-def make_handler(service: RegistrationService):
+class CashPointsAdminService:
+    """Loopback admin helper for querying & adjusting #CASHPOINTS via ragnarok-db."""
+
+    def __init__(self, world_dir: Path | None = None):
+        self.world_dir = world_dir or (ROOT / 'runtime/world')
+        self._lock = threading.Lock()
+
+    def _run_sql(self, sql: str) -> str:
+        env = os.environ.copy()
+        env['RAGNAROK_OFFLINE_HOME'] = str(self.world_dir)
+        env['RAGNAROKMAC_STATE'] = str(self.world_dir / 'state')
+        env['NEBULA_HOME'] = str(self.world_dir / 'nebula')
+        docker = str(self.world_dir / 'runtime/bin/docker-slim')
+        cmd = [
+            docker, 'exec', '-i', 'ragnarok-db',
+            'mariadb', '--defaults-extra-file=/run/ragnarok-private/database.cnf',
+            '--protocol=TCP', '-h127.0.0.1', '-N', '-B', 'ragnarok',
+        ]
+        res = subprocess.run(
+            cmd,
+            input=sql,
+            text=True,
+            capture_output=True,
+            timeout=15,
+            env=env,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(res.stderr.strip() or f'mariadb exit {res.returncode}')
+        return res.stdout
+
+    def _ensure_table(self):
+        self._run_sql(
+            "CREATE TABLE IF NOT EXISTS `ro_cash_topup` ("
+            "`id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+            "`account_id` INT UNSIGNED NOT NULL,"
+            "`delta` INT NOT NULL,"
+            "`note` VARCHAR(120) NOT NULL DEFAULT '',"
+            "`status` TINYINT NOT NULL DEFAULT 0,"
+            "`created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+            "`applied_at` DATETIME NULL,"
+            "INDEX `idx_acc_status` (`account_id`, `status`)"
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+        )
+
+    def list_state(self) -> tuple[int, dict]:
+        with self._lock:
+            try:
+                self._ensure_table()
+                acc_out = self._run_sql(
+                    "SELECT l.account_id, l.userid, l.group_id, "
+                    "COALESCE(a.value, 0) AS cash_points, "
+                    "COALESCE((SELECT SUM(t.delta) FROM ro_cash_topup t WHERE t.account_id = l.account_id AND t.status = 0), 0) AS pending_delta, "
+                    "COALESCE((SELECT MAX(c.online) FROM `char` c WHERE c.account_id = l.account_id), 0) AS is_online, "
+                    "COALESCE((SELECT GROUP_CONCAT(c.name ORDER BY c.char_id SEPARATOR ', ') FROM `char` c WHERE c.account_id = l.account_id), '') AS chars "
+                    "FROM login l "
+                    "LEFT JOIN acc_reg_num a ON a.account_id = l.account_id AND a.`key` = '#CASHPOINTS' AND a.`index` = 0 "
+                    "WHERE l.account_id >= 2000000 "
+                    "ORDER BY l.account_id ASC;"
+                )
+                log_out = self._run_sql(
+                    "SELECT t.id, t.account_id, COALESCE(l.userid, ''), t.delta, t.note, t.status, t.created_at, COALESCE(t.applied_at, '') "
+                    "FROM ro_cash_topup t LEFT JOIN login l ON l.account_id = t.account_id "
+                    "ORDER BY t.id DESC LIMIT 25;"
+                )
+            except Exception as exc:
+                return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': f'数据库查询失败：{exc}'}
+
+        accounts = []
+        for line in acc_out.splitlines():
+            parts = line.split('\t')
+            if len(parts) < 7:
+                continue
+            accounts.append({
+                'account_id': int(parts[0]),
+                'userid': parts[1],
+                'group_id': int(parts[2]),
+                'cash_points': int(parts[3]),
+                'pending_delta': int(parts[4]),
+                'online': parts[5] == '1',
+                'chars': parts[6],
+            })
+        logs = []
+        for line in log_out.splitlines():
+            parts = line.split('\t')
+            if len(parts) < 8:
+                continue
+            logs.append({
+                'id': int(parts[0]),
+                'account_id': int(parts[1]),
+                'userid': parts[2],
+                'delta': int(parts[3]),
+                'note': parts[4],
+                'status': int(parts[5]),
+                'created_at': parts[6],
+                'applied_at': parts[7],
+            })
+        return HTTPStatus.OK, {'ok': True, 'accounts': accounts, 'logs': logs}
+
+    def adjust(self, body: dict) -> tuple[int, dict]:
+        if not isinstance(body, dict):
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '请求体无效。'}
+        try:
+            account_id = int(body.get('account_id'))
+            delta = int(body.get('delta'))
+        except (TypeError, ValueError):
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '账号 ID 和点券变动值必须为整数。'}
+        if account_id < 2000000:
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '无效的玩家账号 ID。'}
+        if delta == 0 or abs(delta) > 1000000:
+            return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '单次充值/调整幅度需在 ±1 ~ ±1,000,000 之间且不能为 0。'}
+        note = str(body.get('note') or '').strip()[:100]
+        safe_note = note.replace('\\', '\\\\').replace("'", "\\'")
+
+        with self._lock:
+            try:
+                self._ensure_table()
+                chk = self._run_sql(
+                    f"SELECT l.userid, COALESCE((SELECT MAX(c.online) FROM `char` c WHERE c.account_id = l.account_id), 0) "
+                    f"FROM login l WHERE l.account_id = {account_id} LIMIT 1;"
+                ).strip()
+                if not chk:
+                    return HTTPStatus.NOT_FOUND, {'ok': False, 'error': f'账号 ID {account_id} 不存在。'}
+                userid, online_str = (chk.split('\t') + ['0'])[:2]
+                is_online = online_str == '1'
+                if is_online:
+                    # Queue for live in-memory delivery by ro-cash-shop (within 5s) to avoid logout overwrite race
+                    self._run_sql(
+                        f"INSERT INTO `ro_cash_topup` (`account_id`, `delta`, `note`, `status`) "
+                        f"VALUES ({account_id}, {delta}, '{safe_note}', 0);"
+                    )
+                    msg = f'账号 {userid} 当前在线，已加入实时发放队列（{"+" if delta > 0 else ""}{delta} 点券，5 秒内自动到账并弹窗提示）。'
+                    mode = 'queued_online'
+                else:
+                    # Apply immediately to acc_reg_num and record as delivered
+                    self._run_sql(
+                        f"INSERT INTO `acc_reg_num` (`account_id`, `key`, `index`, `value`) "
+                        f"VALUES ({account_id}, '#CASHPOINTS', 0, GREATEST(0, {delta})) "
+                        f"ON DUPLICATE KEY UPDATE `value` = GREATEST(0, `value` + ({delta})); "
+                        f"INSERT INTO `ro_cash_topup` (`account_id`, `delta`, `note`, `status`, `applied_at`) "
+                        f"VALUES ({account_id}, {delta}, '{safe_note}', 1, NOW());"
+                    )
+                    msg = f'账号 {userid} 离线直充成功（{"+" if delta > 0 else ""}{delta} 点券），下次上线即可直接在商城消费。'
+                    mode = 'instant_offline'
+            except Exception as exc:
+                return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': f'操作失败：{exc}'}
+
+        return HTTPStatus.OK, {'ok': True, 'delivered': mode, 'message': msg}
+
+
+def make_handler(service: RegistrationService, cash_admin: CashPointsAdminService | None = None):
     class Handler(BaseHTTPRequestHandler):
         server_version = 'RO-Register/1.0'
         protocol_version = 'HTTP/1.1'
@@ -524,13 +673,24 @@ def make_handler(service: RegistrationService):
             if path == '/api/register/health':
                 self._send_json(HTTPStatus.OK, {'status': 'ok', 'enabled': service.is_enabled()})
                 return
+            if path == '/api/admin/cashpoints' and cash_admin is not None:
+                if self.headers.get('X-RO-Admin-Proxy') != '1':
+                    self._send_json(HTTPStatus.FORBIDDEN, {'ok': False, 'error': 'Forbidden'})
+                    return
+                status, payload = cash_admin.list_state()
+                self._send_json(status, payload)
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {'ok': False, 'error': 'Not Found'})
 
         def do_POST(self):
             path = urlsplit(self.path).path
-            if path != '/api/register':
+            if path not in ('/api/register', '/api/admin/cashpoints'):
                 self._send_json(HTTPStatus.NOT_FOUND, {'ok': False, 'error': 'Not Found'})
                 return
+            if path == '/api/admin/cashpoints':
+                if cash_admin is None or self.headers.get('X-RO-Admin-Proxy') != '1':
+                    self._send_json(HTTPStatus.FORBIDDEN, {'ok': False, 'error': 'Forbidden'})
+                    return
             ctype = (self.headers.get('Content-Type') or '').split(';')[0].strip().lower()
             if ctype != 'application/json':
                 self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {'ok': False, 'error': '请使用 JSON 格式提交。'})
@@ -548,7 +708,10 @@ def make_handler(service: RegistrationService):
             except (UnicodeDecodeError, json.JSONDecodeError):
                 self._send_json(HTTPStatus.BAD_REQUEST, {'ok': False, 'error': 'JSON 解析失败。'})
                 return
-            status, payload = service.register(self._client_ip(), body)
+            if path == '/api/admin/cashpoints':
+                status, payload = cash_admin.adjust(body)
+            else:
+                status, payload = service.register(self._client_ip(), body)
             self._send_json(status, payload)
 
     return Handler
@@ -563,7 +726,8 @@ def main():
     if args.host not in ('127.0.0.1', '::1', 'localhost'):
         raise SystemExit('出于安全要求，注册服务仅允许绑定本机回环地址（127.0.0.1 / ::1）')
     service = RegistrationService(config_path=Path(args.config))
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(service))
+    cash_admin = CashPointsAdminService()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(service, cash_admin))
     print(f'RO 注册服务已启动：http://{args.host}:{args.port}/register', flush=True)
     server.serve_forever()
 

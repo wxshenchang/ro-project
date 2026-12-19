@@ -1,0 +1,232 @@
+//===== RO Project: ro-town-services =========================================
+//= 普隆德拉中央广场便民服务区（宽阔石板空地 y=182，避开乐园团标牌遮挡）
+//=   - 自动将 common-npcs 的传送员/治疗师/转职大师/造型师整齐移至前排空地
+//=   - 新增：洗点导师、无损拆卡工匠、免费坐骑推车租借、铂金技能导师
+//=   - 新增：杂货补给商、箭矢与属性卷轴商、精炼矿石商
+//============================================================================
+
+-	script	RoTownLayout	-1,{
+	end;
+OnInit:
+	initnpctimer;
+	end;
+OnTimer1500:
+	stopnpctimer;
+	if (getnpcid(0, "Warper#prt") > 0)
+		movenpc "Warper#prt", 146, 182, 4;
+	if (getnpcid(0, "Healer#prt") > 0)
+		movenpc "Healer#prt", 149, 182, 4;
+	if (getnpcid(0, "Job Master") > 0)
+		movenpc "Job Master", 152, 182, 4;
+	if (getnpcid(0, "Stylist#custom_stylist") > 0)
+		movenpc "Stylist#custom_stylist", 158, 182, 4;
+	end;
+}
+
+// ---------------------------------------------------------------------------
+// 1. 洗点导师（免费重置属性点 / 技能点）
+// ---------------------------------------------------------------------------
+prontera,155,182,4	script	洗点导师#ro	4_F_TELEPORTER,{
+	mes "[洗点导师]";
+	mes "你好，冒险者！我可以免费帮你重置属性点与技能点，随时尝试新流派。";
+	mes "请问你需要哪项服务？";
+	next;
+	switch (select("重置技能点（免费）:重置属性点（免费）:全部重置（属性 + 技能）:暂不需要")) {
+	case 1:
+		resetskill;
+		specialeffect2 EF_TEIHIT3;
+		mes "[洗点导师]";
+		mes "你的技能点已全部返还！";
+		close;
+	case 2:
+		resetstatus;
+		specialeffect2 EF_TEIHIT3;
+		mes "[洗点导师]";
+		mes "你的属性点已全部返还！";
+		close;
+	case 3:
+		resetskill;
+		resetstatus;
+		specialeffect2 EF_TEIHIT3;
+		mes "[洗点导师]";
+		mes "你的属性点与技能点已全部重置完毕！";
+		close;
+	case 4:
+		mes "[洗点导师]";
+		mes "好的，有需要随时再来找我。";
+		close;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 2. 无损拆卡工匠（100% 安全拆卡，绝不爆装备与卡片）
+// ---------------------------------------------------------------------------
+prontera,161,182,4	script	拆卡工匠#ro	4_M_REPAIR,{
+	.@fee = 5000;
+	disable_items;
+	mes "[拆卡工匠]";
+	mes "你好！我精通^0066CC100%无损拆卡^000000工艺，拆卡绝不会损坏你的装备或卡片，精炼等级也会完好保留。";
+	mes "每次拆卡仅收 ^0066CC" + .@fee + " 赞尼^000000 手工费。要帮哪件穿戴中的装备拆卡？";
+	next;
+
+	setarray .@slots[1], EQI_HEAD_TOP, EQI_ARMOR, EQI_HAND_L, EQI_HAND_R, EQI_GARMENT, EQI_SHOES, EQI_ACC_L, EQI_ACC_R, EQI_HEAD_MID, EQI_HEAD_LOW;
+	setarray .@snames$[1], "头上", "铠甲", "左手/盾牌", "右手/武器", "披肩", "鞋子", "饰品(左)", "饰品(右)", "头中", "头下";
+
+	.@menu$ = "";
+	.@has_any = 0;
+	for (.@i = 1; .@i <= 10; .@i++) {
+		if (getequipisequiped(.@slots[.@i]) && getequipcardcnt(.@slots[.@i]) > 0) {
+			.@menu$ += .@snames$[.@i] + " [" + getequipname(.@slots[.@i]) + "] (" + getequipcardcnt(.@slots[.@i]) + "张卡)";
+			.@has_any = 1;
+		}
+		.@menu$ += ":";
+	}
+	if (!.@has_any) {
+		mes "[拆卡工匠]";
+		mes "你当前穿戴的装备上还没有镶嵌任何卡片哦。请先穿上要拆卡的装备再来找我。";
+		close;
+	}
+	.@menu$ += "取消";
+	.@pick = select(.@menu$);
+	if (.@pick > 10) {
+		mes "[拆卡工匠]";
+		mes "好的，随时欢迎再来。";
+		close;
+	}
+	.@part = .@slots[.@pick];
+	.@cnt = getequipcardcnt(.@part);
+	if (!getequipisequiped(.@part) || .@cnt <= 0) {
+		mes "[拆卡工匠]";
+		mes "该部位没有可拆卸的卡片。";
+		close;
+	}
+	if (!checkweight(1202, .@cnt + 1)) {
+		mes "[拆卡工匠]";
+		mes "你的背包负重或空位不足，请先整理一下背包再拆卡。";
+		close;
+	}
+	mes "[拆卡工匠]";
+	mes "确认将 ^0066CC[" + getequipname(.@part) + "]^000000 上的 ^FF5500" + .@cnt + " 张卡片^000000 全部无损拆下吗？";
+	mes "费用：" + .@fee + " 赞尼。";
+	next;
+	if (select("确认无损拆卡:取消") == 2) {
+		mes "[拆卡工匠]";
+		mes "好的，下次有需要再找我。";
+		close;
+	}
+	if (Zeny < .@fee) {
+		mes "[拆卡工匠]";
+		mes "你的赞尼不足 " + .@fee + " 哦。";
+		close;
+	}
+	Zeny -= .@fee;
+	successremovecards .@part;
+	specialeffect2 EF_REFINEOK;
+	mes "[拆卡工匠]";
+	mes "大功告成！所有卡片已完好无损地放回你的背包。";
+	close;
+}
+
+// ---------------------------------------------------------------------------
+// 3. 免费坐骑与推车租借
+// ---------------------------------------------------------------------------
+prontera,164,182,4	script	坐骑租借#ro	4_M_JOB_KNIGHT1,{
+	if (ismounting()) {
+		mes "[坐骑租借员]";
+		mes "请先解除当前使用的商城坐骑（缰绳）后再来租借职业坐骑。";
+		close;
+	}
+	if (((eaclass() & EAJ_THIRDMASK) == EAJ_RANGER) && !countitem(6124)) {
+		if (!checkfalcon() && getskilllv("HT_FALCON") && !checkwug()) {
+			mes "[坐骑租借员]";
+			mes "游侠冒险者，请问你要租借猎鹰还是领取魔狼笛？";
+			next;
+			if (select("租借猎鹰:领取魔狼笛") == 1)
+				setfalcon;
+			else
+				getitem 6124, 1;
+		} else {
+			getitem 6124, 1;
+		}
+		specialeffect2 EF_TEIHIT3;
+		close;
+	}
+	if (((eaclass() & EAJ_THIRDMASK) == EAJ_MECHANIC) && !checkcart() && getskilllv("MC_PUSHCART")) {
+		if (!checkmadogear() && getskilllv("NC_MADOLICENCE")) {
+			mes "[坐骑租借员]";
+			mes "机匠冒险者，请问你要租借手推车还是魔导机甲？";
+			next;
+			if (select("租借手推车:租借魔导机甲") == 1)
+				setcart;
+			else
+				setmadogear;
+		} else {
+			setcart;
+		}
+		specialeffect2 EF_TEIHIT3;
+		close;
+	}
+	if (!checkcart() && getskilllv("MC_PUSHCART")) {
+		setcart;
+		specialeffect2 EF_TEIHIT3;
+		dispbottom "已免费租借手推车！";
+		end;
+	}
+	if (!checkfalcon() && getskilllv("HT_FALCON") && !checkwug()) {
+		setfalcon;
+		specialeffect2 EF_TEIHIT3;
+		dispbottom "已免费租借猎鹰！";
+		end;
+	}
+	if (!checkriding() && !checkdragon() && getskilllv("KN_RIDING")) {
+		if ((eaclass() & EAJ_THIRDMASK) == EAJ_RUNE_KNIGHT)
+			setdragon;
+		else
+			setriding;
+		specialeffect2 EF_TEIHIT3;
+		dispbottom "已免费租借职业坐骑！";
+		end;
+	}
+	if (!checkmadogear() && getskilllv("NC_MADOLICENCE")) {
+		setmadogear;
+		specialeffect2 EF_TEIHIT3;
+		dispbottom "已免费租借魔导机甲！";
+		end;
+	}
+	mes "[坐骑租借员]";
+	mes "你当前职业尚未学习对应租借技能（手推车使用 / 驯鹰术 / 骑乘术 / 魔导机甲执照），或已经处于租借状态。";
+	mes "如需全职业通用坐骑，可在右上角【商城】获取「坐骑用缰绳」。";
+	close;
+}
+
+// ---------------------------------------------------------------------------
+// 4. 铂金技能导师（一键习得全部职业隐藏任务技能）
+// ---------------------------------------------------------------------------
+prontera,167,182,4	script	铂金技能#ro	4_F_VALKYRIE,{
+	mes "[铂金技能导师]";
+	mes "你好！我可以一键为你解锁当前职业的全部隐藏任务技能（铂金技能），无需逐个跑任务。";
+	mes "现在就为你传授吗？";
+	next;
+	if (select("一键学习全部铂金技能:暂不需要") == 2) {
+		mes "[铂金技能导师]";
+		mes "好的，转职后记得再来找我补齐新职业的隐藏技能哦。";
+		close;
+	}
+	callfunc "F_GetPlatinumSkills";
+	specialeffect2 EF_ANGEL;
+	mes "[铂金技能导师]";
+	mes "已为你解锁当前职业的全部铂金任务技能！请按 Alt+S 打开技能栏查看。";
+	close;
+}
+
+// ---------------------------------------------------------------------------
+// 5. 普隆德拉广场西侧三大便民补给商店（x=142，面朝东）
+// ---------------------------------------------------------------------------
+// 杂货补给商：药水、攻速药、苍蝇/蝴蝶翅膀、放大镜、天地树叶子、三色宝石、瓶罐陷阱
+prontera,142,182,6	shop	补给杂货#ro	4_F_KAFRA1,501:-1,502:-1,503:-1,504:-1,505:-1,506:-1,547:-1,525:-1,523:-1,645:-1,656:-1,657:-1,601:-1,602:-1,611:-1,610:-1,713:-1,715:-1,716:-1,717:-1,1065:-1,678:15000,7135:3000,7136:3000
+
+// 箭矢与属性商：四大元素转换器、全属性箭矢、子弹、手里剑与苦无
+prontera,142,179,6	shop	箭矢属性#ro	4_M_BARBER,12114:5000,12115:5000,12116:5000,12117:5000,1750:-1,1770:-1,1753:-1,1751:-1,1752:-1,1754:-1,1755:-1,1756:-1,1757:-1,1765:-1,1773:-1,13200:-1,13201:-1,13202:-1,13250:-1,13255:-1,13256:-1,13257:-1,13258:-1,13259:-1
+
+// 精炼矿石商：一/二级武器强化金属、铝、神之金属
+prontera,142,176,6	shop	精炼矿石#ro	4_M_DWARF,1010:-1,1011:-1,984:15000,985:15000
