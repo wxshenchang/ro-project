@@ -37,6 +37,8 @@ class QuestHelperTests(unittest.TestCase):
         self.assertIn('ITEMINFO_TYPE) == IT_ETC', npc)
         self.assertIn('compare(.@map$, "@")', npc)
         self.assertIn('.@op$ == "avail"', npc)
+        self.assertIn('getarraysize(.@ids$)', npc)
+        self.assertNotIn('= explode(', npc)
         self.assertFalse((ROOT / 'client/ro-quest-helper/conf/groups.yml').exists())
 
     def test_roquest_enrichment_bridge_and_obsolete_cleanup(self):
