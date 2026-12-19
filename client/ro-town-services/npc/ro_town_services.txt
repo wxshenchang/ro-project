@@ -33,6 +33,12 @@ prontera,155,182,4	script	洗点导师#ro	4_F_TELEPORTER,{
 	next;
 	switch (select("重置技能点（免费）:重置属性点（免费）:全部重置（属性 + 技能）:暂不需要")) {
 	case 1:
+		if (SkillPoint > 0) {
+			mes "[洗点导师]";
+			mes "你还有 ^FF0000" + SkillPoint + "^000000 点未使用的技能点。";
+			mes "请先把技能点全部用完后，再回来重置技能（避免技能点统计重复）。";
+			close;
+		}
 		resetskill;
 		specialeffect2 EF_TEIHIT3;
 		mes "[洗点导师]";
@@ -45,6 +51,12 @@ prontera,155,182,4	script	洗点导师#ro	4_F_TELEPORTER,{
 		mes "你的属性点已全部返还！";
 		close;
 	case 3:
+		if (SkillPoint > 0) {
+			mes "[洗点导师]";
+			mes "你还有 ^FF0000" + SkillPoint + "^000000 点未使用的技能点。";
+			mes "请先把技能点全部用完后，再回来全部重置（避免技能点统计重复）。";
+			close;
+		}
 		resetskill;
 		resetstatus;
 		specialeffect2 EF_TEIHIT3;
