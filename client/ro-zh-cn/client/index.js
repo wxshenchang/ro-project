@@ -687,10 +687,15 @@ function labelCharacterControls(root, state) {
             node.setAttribute('aria-label', label);
             node.title = label;
             node.dataset.roLabel = label;
+            // In mobile-ui flex rows (.btns .btn uses position:static!important), ensure
+            // any ::after overlay stays confined inside its own button and never covers siblings.
+            if (typeof getComputedStyle === 'function' && getComputedStyle(node).position === 'static') {
+                node.style.setProperty('position', 'relative', 'important');
+            }
         }
     }
     const style = document.createElement('style');
-    style.textContent = '[data-ro-label]::after{content:attr(data-ro-label);position:absolute;inset:0;display:grid;place-items:center;background:#245887;color:white;border-radius:4px;font:12px "Microsoft YaHei",sans-serif;pointer-events:none}';
+    style.textContent = '[data-ro-label]:empty::after{content:attr(data-ro-label);position:absolute;inset:0;display:grid;place-items:center;background:#245887;color:white;border-radius:4px;font:12px "Microsoft YaHei",sans-serif;pointer-events:none}';
     root.append(style);
     state.styles.add(style);
 }
