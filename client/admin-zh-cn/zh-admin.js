@@ -33,6 +33,10 @@
     if (key.endsWith(' — default')) {
       return key.slice(0, -' — default'.length) + ' — 默认';
     }
+    const instByYou = /^Installed by you\s*·\s*(\d+)$/i.exec(key);
+    if (instByYou) return `自行安装 · ${instByYou[1]}`;
+    const incWithApp = /^Included with the app\s*·\s*(\d+)$/i.exec(key);
+    if (incWithApp) return `应用内置 · ${incWithApp[1]}`;
     return null;
   }
 
