@@ -28,7 +28,8 @@ class Terms(unittest.TestCase):
         for group, rows in read(LOC/'sources.json').items():
             for key, source in rows.items():
                 if source in terms:
-                    expected = '浪人' if (group,source) == ('monsters','Wanderer') else terms[source]
+                    overrides = {('monsters','Wanderer'): '邪骸浪人', ('monsters','Comodo'): '科摩多龙'}
+                    expected = overrides.get((group,source), terms[source])
                     self.assertEqual(data[group][key], expected, (group,key,source))
         for name in ('Kafra Staff', 'Assassin Cross', 'Wizard', 'Mechanic', 'Agnes Roegenburg'):
             self.assertEqual(data['npc']['['+name+']'], '['+data['nameplates'][name]+']')
