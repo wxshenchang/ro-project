@@ -43,6 +43,11 @@ def catalogs():
         if any(not key.strip() or not re.search('[一-鿿]',value) for key,value in signs[group].items()):
             raise ValueError('无效地图横幅 '+group)
     data['mapSigns']=signs
+    guide_path=LOC/'quest_guide.json'
+    if guide_path.is_file():
+        data['questGuide']=read(guide_path)
+    else:
+        data['questGuide']={'q':{},'qi':{}}
     return data
 
 def patch(source,data):
@@ -90,8 +95,10 @@ def patch(source,data):
         'return MsgStringTable[a]}static getMessageEmotionCSV':'return roLabel(MsgStringTable[a])}static getMessageEmotionCSV',
         'Map_default=Preferences.get("Map",{fog:true,lightmap:true,smoothlight:1,effect:true,mineffect:false,miss:true,aura:1,footprintmine:false,showname:true},1.1)':
         'Map_default=Preferences.get("Map",{fog:false,lightmap:true,smoothlight:1,effect:true,mineffect:false,miss:true,aura:1,footprintmine:false,showname:true},1.2)',
+        'sl.setQuestList=function setQuestList(a){rl=a;':
+        'window._roQuestListRef=()=>rl;sl.setQuestList=function setQuestList(a){rl=a;',
         'Object.defineProperty(window,"roClientDiagnostics",{configurable:true,value:Object.freeze({snapshot:ExtensionRuntime_default.snapshot,lifecycle:ExtensionRuntime_default.diagnostics})})':
-        'Object.defineProperty(window,"roClientDiagnostics",{configurable:true,value:Object.freeze({snapshot:ExtensionRuntime_default.snapshot,lifecycle:ExtensionRuntime_default.diagnostics})});Object.defineProperty(window,"roAutoHuntBridge",{configurable:true,value:roAutoHuntCreateBridge({Session:SessionStorage_default,EntityManager:EntityManager,PathFinding:PathFinding_default,UIManager:UIManager,SkillTargetSelection:SkillTargetSelection_default,Network:Network,PACKET:PACKET,PacketVerManager:PacketVerManager_default,DB:DB,Camera:Camera,isFriendly:isFriendly,inputState:inputState,ExtensionRuntime:ExtensionRuntime_default})})',
+        'Object.defineProperty(window,"roClientDiagnostics",{configurable:true,value:Object.freeze({snapshot:ExtensionRuntime_default.snapshot,lifecycle:ExtensionRuntime_default.diagnostics})});Object.defineProperty(window,"roAutoHuntBridge",{configurable:true,value:roAutoHuntCreateBridge({Session:SessionStorage_default,EntityManager:EntityManager,PathFinding:PathFinding_default,UIManager:UIManager,SkillTargetSelection:SkillTargetSelection_default,Network:Network,PACKET:PACKET,PacketVerManager:PacketVerManager_default,DB:DB,Camera:Camera,isFriendly:isFriendly,inputState:inputState,ExtensionRuntime:ExtensionRuntime_default})});Object.defineProperty(window,"roQuestBridge",{configurable:true,value:roQuestCreateBridge({Session:SessionStorage_default,UIManager:UIManager,MapRenderer:MapRenderer,Camera:Camera,getQuestList:()=>window._roQuestListRef?window._roQuestListRef():null})})',
     }
     for old,new in replacements.items():
         if text.count(old)!=1: raise ValueError('补丁锚点变化 '+old)

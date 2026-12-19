@@ -1,0 +1,108 @@
+//===== RO Project: ro-quest-helper =========================================
+//= Server companion for the ro-quest-helper client mod:
+//=   @roquest <req> warp <map> <x> <y>          -> safe warp to NPC / hunt map
+//=   @roquest <req> complete <qid> [clean_csv]  -> completequest + clean bound IT_ETC items
+//=   @roquest <req> erase <qid> [clean_csv]     -> erasequest + clean bound IT_ETC items
+//=   @roquest <req> clean <id1,id2,...>         -> clean obsolete IT_ETC quest items
+//= Security:
+//=   - Rejects instance maps ("@"), invalid maps, and MF_NOWARPTO maps.
+//=   - Only deletes items verified on server as IT_ETC (Type 3, Etc).
+//=   - Zero conf/groups.yml entries (no conflict with player-commands).
+//===========================================================================
+-	script	RoQuestHelper	-1,{
+	end;
+OnInit:
+	bindatcmd "roquest", strnpcinfo(3) + "::OnCmd", 0, 99;
+	end;
+
+OnCmd:
+	.@req$ = .@atcmd_parameters$[0];
+	.@op$ = .@atcmd_parameters$[1];
+
+	if (.@op$ == "warp") {
+		.@map$ = .@atcmd_parameters$[2];
+		.@x = atoi(.@atcmd_parameters$[3]);
+		.@y = atoi(.@atcmd_parameters$[4]);
+		if (Hp <= 0) {
+			dispbottom "@@reply " + .@req$ + " 1/1 err:dead";
+			end;
+		}
+		if (.@map$ == "" || compare(.@map$, "@")) {
+			dispbottom "@@reply " + .@req$ + " 1/1 err:instance";
+			end;
+		}
+		if (getmapusers(.@map$) < 0) {
+			dispbottom "@@reply " + .@req$ + " 1/1 err:nomap";
+			end;
+		}
+		if (getmapflag(.@map$, MF_NOWARPTO)) {
+			dispbottom "@@reply " + .@req$ + " 1/1 err:nowarp";
+			end;
+		}
+		if (.@x < 0 || .@y < 0 || .@x > 512 || .@y > 512) {
+			.@x = 0;
+			.@y = 0;
+		}
+		dispbottom "@@reply " + .@req$ + " 1/1 ok:" + .@map$;
+		warp .@map$, .@x, .@y;
+		end;
+	}
+
+	if (.@op$ == "complete" || .@op$ == "erase") {
+		.@qid = atoi(.@atcmd_parameters$[2]);
+		.@csv$ = .@atcmd_parameters$[3];
+		if (.@qid <= 0 || isbegin_quest(.@qid) != 1) {
+			dispbottom "@@reply " + .@req$ + " 1/1 err:notactive";
+			end;
+		}
+		if (.@op$ == "complete")
+			completequest .@qid;
+		else
+			erasequest .@qid;
+		.@deleted = 0;
+		if (.@csv$ != "") {
+			.@n = explode(.@ids$, .@csv$, ",");
+			if (.@n > 30) .@n = 30;
+			for (.@i = 0; .@i < .@n; .@i++) {
+				.@id = atoi(.@ids$[.@i]);
+				if (.@id > 0 && getiteminfo(.@id, ITEMINFO_TYPE) == IT_ETC) {
+					.@cnt = countitem(.@id);
+					if (.@cnt > 0) {
+						delitem .@id, .@cnt;
+						.@deleted += .@cnt;
+					}
+				}
+			}
+		}
+		dispbottom "@@reply " + .@req$ + " 1/1 ok:" + .@qid + ":" + .@deleted;
+		end;
+	}
+
+	if (.@op$ == "clean") {
+		.@csv$ = .@atcmd_parameters$[2];
+		if (.@csv$ == "") {
+			dispbottom "@@reply " + .@req$ + " 1/1 ok:0:0";
+			end;
+		}
+		.@n = explode(.@ids$, .@csv$, ",");
+		if (.@n > 30) .@n = 30;
+		.@types = 0;
+		.@total = 0;
+		for (.@i = 0; .@i < .@n; .@i++) {
+			.@id = atoi(.@ids$[.@i]);
+			if (.@id > 0 && getiteminfo(.@id, ITEMINFO_TYPE) == IT_ETC) {
+				.@cnt = countitem(.@id);
+				if (.@cnt > 0) {
+					delitem .@id, .@cnt;
+					.@types++;
+					.@total += .@cnt;
+				}
+			}
+		}
+		dispbottom "@@reply " + .@req$ + " 1/1 ok:" + .@types + ":" + .@total;
+		end;
+	}
+
+	dispbottom "@@reply " + .@req$ + " 1/1 err:unknown";
+	end;
+}

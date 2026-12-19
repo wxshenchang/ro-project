@@ -1,0 +1,492 @@
+"""Build compact quest guide & pure quest-item whitelist from pinned rAthena data."""
+import argparse, json, os, re, subprocess, tarfile, tempfile
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LOC = ROOT / 'localization'
+WORLD = ROOT / 'runtime/world'
+# Fallback to main repo's runtime when invoked inside a git worktree
+MAIN_WORLD = ROOT.parents[1] / 'runtime/world' if ROOT.parent.name == '.worktrees' else WORLD
+
+EXCLUDE_ITEM_RE = re.compile(
+    r'(?:^|_)(?:coin|token|ticket|voucher|coupon|medal|badge|pass|key|card|box|egg|'
+    r'stone|ore|elunium|oridecon|bradium|carnium|zeny|cash|event|merit|valor|bravery|'
+    r'nyangvine|kafra|gym|reset|refine|shadow|enchant|costume|scroll|manual|bubble|'
+    r'wing|potion|berry|seed|gemstone|crystal|bar|ingot|point|credit|certificate|'
+    r'emblem|crest|seal|rune|essence|soul|piece|fragment|shard|blueprint|recipe|'
+    r'splendide|manuk|mora|eclage|malang|amethyst|diamond|ruby|sapphire|emerald|'
+    r'topaz|opal|zircon|pearl|gold|silver|mithril|steel|iron|coal|phracon|emveretarcon)(?:$|_)',
+    re.I,
+)
+EXCLUDE_ZH_RE = re.compile(
+    r'(?:币|硬币|代币|兑换券|优惠券|礼券|通行证|会员券|徽章|勋章|卡片|宝箱|礼盒|蛋|'
+    r'神之金属|铝|魔力之石|混沌金属|精炼|附魔|影子|服饰|时装|药水|翅膀|卷轴|钥匙|点数)'
+)
+
+
+def world_root():
+    if (WORLD / 'runtime/bin/docker-slim').exists():
+        return WORLD
+    if (MAIN_WORLD / 'runtime/bin/docker-slim').exists():
+        return MAIN_WORLD
+    raise FileNotFoundError('未找到 runtime/world 运行时目录')
+
+
+def norm_map(name):
+    return re.sub(r'\.(rsw|gat)$', '', str(name or '').strip(), flags=re.I).lower()
+
+
+def load_mob_index(world):
+    """Parse mob-index.tsv -> aegis->mobId and mobId->best spawn map."""
+    path = world / 'runtime/mods/navigation-server-monsters/mob-index.tsv'
+    aegis_to_id = {}
+    mob_spawns = defaultdict(lambda: defaultdict(int))
+    if not path.is_file():
+        return aegis_to_id, {}
+    for line in path.read_text(encoding='utf-8', errors='ignore').splitlines():
+        if not line or line.startswith('#'):
+            continue
+        parts = line.split('\t')
+        kind = parts[0]
+        if kind == 'mob' and len(parts) >= 4 and parts[1] == 'renewal':
+            try:
+                mid = int(parts[2])
+            except ValueError:
+                continue
+            aegis_to_id[parts[3].upper()] = mid
+        elif kind == 'spawn' and len(parts) >= 4:
+            m = norm_map(parts[1])
+            if not m or '@' in m:
+                continue
+            raw_mob = parts[2].strip()
+            mid = int(raw_mob) if raw_mob.isdigit() else aegis_to_id.get(raw_mob.upper())
+            if not mid:
+                continue
+            try:
+                cnt = int(parts[3])
+            except ValueError:
+                cnt = 1
+            mob_spawns[mid][m] += max(1, cnt)
+    best_map = {}
+    for mid, mcounts in mob_spawns.items():
+        # Prefer standard fields/dungeons with highest spawn count
+        best = max(mcounts.items(), key=lambda kv: (0 if kv[0].startswith(('pvp_', 'gvg_', 'guild_')) else 1, kv[1]))
+        best_map[mid] = best[0]
+    return aegis_to_id, best_map
+
+
+def parse_item_db_etc(path):
+    """Lightweight parser for rAthena db/re/item_db_etc.yml."""
+    items = {}
+    aegis_to_id = {}
+    cur = None
+    in_trade = False
+    for raw in path.read_text(encoding='utf-8', errors='ignore').splitlines():
+        line = raw.rstrip()
+        if not line or line.lstrip().startswith('#'):
+            continue
+        m = re.match(r'^  - Id:\s*(\d+)', line)
+        if m:
+            if cur:
+                items[cur['id']] = cur
+            cur = {'id': int(m.group(1)), 'aegis': '', 'name': '', 'buy': 0, 'sell': 0, 'weight': 0,
+                   'no_drop': False, 'no_trade': False, 'no_sell': False}
+            in_trade = False
+            continue
+        if not cur:
+            continue
+        if line.startswith('    Trade:'):
+            in_trade = True
+            continue
+        if not line.startswith('      '):
+            in_trade = False
+        if in_trade:
+            if 'NoDrop: true' in line:
+                cur['no_drop'] = True
+            elif 'NoTrade: true' in line:
+                cur['no_trade'] = True
+            elif 'NoSell: true' in line:
+                cur['no_sell'] = True
+            continue
+        kv = re.match(r'^    ([A-Za-z]+):\s*(.+)$', line)
+        if kv:
+            k, v = kv.group(1), kv.group(2).strip().strip('"').strip("'")
+            if k == 'AegisName':
+                cur['aegis'] = v
+                aegis_to_id[v.upper()] = cur['id']
+            elif k == 'Name':
+                cur['name'] = v
+            elif k == 'Buy' and v.isdigit():
+                cur['buy'] = int(v)
+            elif k == 'Sell' and v.isdigit():
+                cur['sell'] = int(v)
+            elif k == 'Weight' and v.isdigit():
+                cur['weight'] = int(v)
+    if cur:
+        items[cur['id']] = cur
+    return items, aegis_to_id
+
+
+def parse_quest_db(path, mob_aegis, item_aegis):
+    """Lightweight parser for rAthena db/re/quest_db.yml."""
+    quests = {}
+    cur = None
+    section = None
+    sub = None
+    for raw in path.read_text(encoding='utf-8', errors='ignore').splitlines():
+        line = raw.rstrip()
+        if not line or line.lstrip().startswith('#'):
+            continue
+        m = re.match(r'^  - Id:\s*(\d+)', line)
+        if m:
+            if cur:
+                quests[cur['id']] = cur
+            cur = {'id': int(m.group(1)), 'targets': [], 'drops': []}
+            section = None
+            sub = None
+            continue
+        if not cur:
+            continue
+        if line.startswith('    Targets:'):
+            section = 'targets'
+            sub = None
+            continue
+        if line.startswith('    Drops:'):
+            section = 'drops'
+            sub = None
+            continue
+        if line.startswith('    ') and not line.startswith('      '):
+            section = None
+            sub = None
+            continue
+        if section == 'targets':
+            if line.startswith('      - '):
+                sub = {'mob': 0, 'count': 0, 'loc': ''}
+                cur['targets'].append(sub)
+                rest = line[8:].strip()
+            else:
+                rest = line.strip()
+            if sub is not None:
+                kv = re.match(r'^([A-Za-z]+):\s*(.+)$', rest)
+                if kv:
+                    k, v = kv.group(1), kv.group(2).strip().strip('"').strip("'")
+                    if k == 'Mob':
+                        sub['mob'] = int(v) if v.isdigit() else mob_aegis.get(v.upper(), 0)
+                    elif k == 'Count' and v.isdigit():
+                        sub['count'] = int(v)
+                    elif k == 'Location':
+                        sub['loc'] = norm_map(v)
+        elif section == 'drops':
+            if line.startswith('      - '):
+                sub = {'mob': 0, 'item': 0, 'count': 1}
+                cur['drops'].append(sub)
+                rest = line[8:].strip()
+            else:
+                rest = line.strip()
+            if sub is not None:
+                kv = re.match(r'^([A-Za-z]+):\s*(.+)$', rest)
+                if kv:
+                    k, v = kv.group(1), kv.group(2).strip().strip('"').strip("'")
+                    if k == 'Mob':
+                        sub['mob'] = int(v) if v.isdigit() else mob_aegis.get(v.upper(), 0)
+                    elif k == 'Item':
+                        sub['item'] = int(v) if v.isdigit() else item_aegis.get(v.upper(), 0)
+                    elif k == 'Count' and v.isdigit():
+                        sub['count'] = int(v)
+    if cur:
+        quests[cur['id']] = cur
+    return quests
+
+
+def parse_ongoing_quests_lua(world):
+    """Extract NpcNavi, NpcPosX, NpcPosY from ROenglishRE OngoingQuests.lub."""
+    path = world / 'runtime/vendor/ROenglishRE/Translation/Renewal/SystemEN/OngoingQuests.lub'
+    out = {}
+    if not path.is_file():
+        return out
+    text = path.read_text(encoding='utf-8', errors='ignore')
+    for m in re.finditer(r'\[(\d+)\]\s*=\s*\{(.*?)\n\t\},', text, re.S):
+        qid = int(m.group(1))
+        body = m.group(2)
+        navi = re.search(r'NpcNavi\s*=\s*"([^"]+)"', body)
+        px = re.search(r'NpcPosX\s*=\s*(\d+)', body)
+        py = re.search(r'NpcPosY\s*=\s*(\d+)', body)
+        if navi and px and py:
+            mp = norm_map(navi.group(1))
+            x, y = int(px.group(1)), int(py.group(1))
+            if mp and (x > 0 or y > 0):
+                out[qid] = (mp, x, y)
+    return out
+
+
+def parse_npc_scripts(npc_root, item_aegis, nameplates):
+    """Scan rAthena npc scripts for delivery NPC coordinates, turn-in items, bound items, and chains."""
+    # Map script unique name -> list of (map, x, y, displayName)
+    npc_defs = {}
+    npc_dups = defaultdict(list)
+
+    # First pass: collect all script & duplicate placements
+    files = []
+    for sub in ('re', 'quests', 'kafras', 'merchants', 'cities', 'other'):
+        d = npc_root / sub
+        if d.is_dir():
+            files.extend(sorted(d.rglob('*.txt')))
+
+    header_re = re.compile(
+        r'^([A-Za-z0-9_@.-]+),(\d+),(\d+),\d+\t(script|duplicate\(([^)]+)\))\t([^\t]+)\t',
+        re.M,
+    )
+    floating_re = re.compile(r'^-\tscript\t([^\t]+)\t-1,\{', re.M)
+
+    script_blocks = []  # (npc_key, display_name, placement_or_none, body)
+    for fp in files:
+        txt = fp.read_text(encoding='utf-8', errors='ignore')
+        matches = []
+        for m in header_re.finditer(txt):
+            matches.append((m.start(), 'header', m))
+        for m in floating_re.finditer(txt):
+            matches.append((m.start(), 'float', m))
+        matches.sort(key=lambda x: x[0])
+
+        for idx, (pos, kind, m) in enumerate(matches):
+            end = matches[idx + 1][0] if idx + 1 < len(matches) else len(txt)
+            body = txt[pos:end]
+            if kind == 'header':
+                mp = norm_map(m.group(1))
+                x, y = int(m.group(2)), int(m.group(3))
+                if m.group(4).startswith('duplicate('):
+                    target_key = m.group(5).strip()
+                    disp = m.group(6).split('#')[0].strip()
+                    if mp and '@' not in mp:
+                        npc_dups[target_key].append((disp, mp, x, y))
+                else:
+                    full_name = m.group(6).strip()
+                    disp = full_name.split('#')[0].strip()
+                    placement = (disp, mp, x, y) if (mp and '@' not in mp) else None
+                    npc_defs[full_name] = placement
+                    script_blocks.append((full_name, disp, placement, body))
+            else:
+                full_name = m.group(1).strip()
+                disp = full_name.split('#')[0].strip()
+                script_blocks.append((full_name, disp, None, body))
+
+    # Second pass: analyze quest completions, changes, items inside each script block
+    quest_npc = {}          # qid -> (zh_name, map, x, y)
+    quest_chain = set()     # qids part of multi-step chains
+    quest_items = defaultdict(dict)   # qid -> {itemId: count}
+    quest_bound = defaultdict(set)    # qid -> set(itemId)
+
+    def resolve_item(token):
+        t = token.strip().strip('"').strip("'")
+        if t.isdigit():
+            return int(t)
+        return item_aegis.get(t.upper(), 0)
+
+    def translate_npc(name):
+        cleaned = (name or '').strip()
+        if not cleaned:
+            return '任务NPC'
+        return nameplates.get(cleaned) or cleaned
+
+    q_op_re = re.compile(r'\b(completequest|changequest|erasequest|setquest)\s*\(?\s*(\d+)(?:\s*,\s*(\d+))?')
+    delitem_re = re.compile(r'\bdelitem\s+([A-Za-z0-9_]+)\s*,\s*(\d+)')
+    countitem_re = re.compile(r'\bcountitem\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*(?:>=|>|<)\s*(\d+)')
+    getitem_re = re.compile(r'\bgetitem\s+([A-Za-z0-9_]+)\s*,\s*(\d+)')
+
+    for full_name, disp, placement, body in script_blocks:
+        if not placement and full_name in npc_dups:
+            placement = npc_dups[full_name][0]
+
+        # Track lines for local context extraction around each quest operation
+        lines = body.splitlines()
+        for li, line in enumerate(lines):
+            code = line.split('//')[0]
+            if not code:
+                continue
+            for m in q_op_re.finditer(code):
+                op, q1 = m.group(1), int(m.group(2))
+                q2 = int(m.group(3)) if m.group(3) else 0
+
+                if op == 'changequest':
+                    quest_chain.add(q1)
+                    if q2:
+                        quest_chain.add(q2)
+                if op in ('completequest', 'changequest', 'erasequest'):
+                    if placement and q1 not in quest_npc:
+                        quest_npc[q1] = [translate_npc(placement[0]), placement[1], placement[2], placement[3]]
+                    # Inspect nearby lines (-18 .. +8) for delitem/countitem and script variables
+                    win_start = max(0, li - 18)
+                    win_end = min(len(lines), li + 8)
+                    window = '\n'.join(l.split('//')[0] for l in lines[win_start:win_end])
+                    for dm in delitem_re.finditer(window):
+                        iid = resolve_item(dm.group(1))
+                        cnt = int(dm.group(2))
+                        if iid and 1 <= cnt <= 999:
+                            quest_items[q1][iid] = max(quest_items[q1].get(iid, 0), cnt)
+                            quest_bound[q1].add(iid)
+                    for cm in countitem_re.finditer(window):
+                        iid = resolve_item(cm.group(1))
+                        cnt = int(cm.group(2))
+                        if iid and 1 <= cnt <= 999:
+                            quest_items[q1][iid] = max(quest_items[q1].get(iid, 0), cnt)
+                    # Heuristic: if setting a persistent character variable (e.g., ep16_main = 5)
+                    # right next to completequest, mark as chain for safety warning
+                    if re.search(r'(?:^|[;\s])[a-z][a-z0-9_]{3,}\s*(?:=|\+=)\s*\d+\s*;', window):
+                        if not re.search(r'(?:^|[;\s])(?:ep|main|quest|story|job|change|academy|eden)', window, re.I):
+                            pass
+                        else:
+                            quest_chain.add(q1)
+                elif op == 'setquest':
+                    # Capture quest items given at quest start
+                    win_end = min(len(lines), li + 8)
+                    window = '\n'.join(l.split('//')[0] for l in lines[li:win_end])
+                    for gm in getitem_re.finditer(window):
+                        iid = resolve_item(gm.group(1))
+                        if iid:
+                            quest_bound[q1].add(iid)
+
+    return quest_npc, quest_chain, quest_items, quest_bound
+
+
+def extract_rathena_files(world, tmp_dir):
+    env = os.environ.copy()
+    env['RAGNAROK_OFFLINE_HOME'] = str(world)
+    env['RAGNAROKMAC_STATE'] = str(world / 'state')
+    env['NEBULA_HOME'] = str(world / 'nebula')
+    env['PATH'] = f"{world / 'runtime/bin'}:{env.get('PATH', '')}"
+    docker = str(world / 'runtime/bin/docker-slim')
+    cmd = [
+        docker, 'exec', 'ragnarok-map', 'tar', '-cf', '-', '-C', '/rathena',
+        'db/re/quest_db.yml', 'db/re/item_db_etc.yml',
+        'npc/re', 'npc/quests', 'npc/kafras', 'npc/merchants', 'npc/cities', 'npc/other',
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    with tarfile.open(fileobj=proc.stdout, mode='r|*') as tf:
+        tf.extractall(tmp_dir, filter='data')
+    _, err = proc.communicate(timeout=60)
+    if proc.returncode != 0:
+        raise RuntimeError(f'提取 rAthena 数据失败: {err.decode(errors="ignore")}')
+
+
+def build(output_path=LOC / 'quest_guide.json'):
+    world = world_root()
+    quests_zh = json.loads((LOC / 'quests.json').read_text(encoding='utf-8'))
+    items_zh = json.loads((LOC / 'items/zh-CN.json').read_text(encoding='utf-8'))
+    nameplates = json.loads((LOC / 'nameplates.json').read_text(encoding='utf-8'))
+
+    mob_aegis, mob_best_map = load_mob_index(world)
+    ongoing_coords = parse_ongoing_quests_lua(world)
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        extract_rathena_files(world, tmp)
+        etc_items, item_aegis = parse_item_db_etc(tmp / 'db/re/item_db_etc.yml')
+        qdb = parse_quest_db(tmp / 'db/re/quest_db.yml', mob_aegis, item_aegis)
+        script_npc, script_chain, script_items, script_bound = parse_npc_scripts(tmp / 'npc', item_aegis, nameplates)
+
+    # Determine strict pure quest-item whitelist
+    item_to_quests = defaultdict(set)
+    for qid, entry in qdb.items():
+        for dr in entry['drops']:
+            if dr['item']:
+                item_to_quests[dr['item']].add(qid)
+    for qid, iids in script_bound.items():
+        for iid in iids:
+            item_to_quests[iid].add(qid)
+
+    quest_only_items = {}
+    for iid, info in etc_items.items():
+        qids = sorted(item_to_quests.get(iid, set()))
+        if not qids:
+            continue
+        bound_flag = info['no_drop'] or info['no_trade'] or info['no_sell']
+        zero_val_quest = (info['buy'] == 0 and info['sell'] == 0 and info['weight'] == 0)
+        if not (bound_flag or zero_val_quest):
+            continue
+        if EXCLUDE_ITEM_RE.search(info['aegis']):
+            continue
+        zh_name = items_zh.get(str(iid), '')
+        if zh_name and EXCLUDE_ZH_RE.search(zh_name):
+            continue
+        quest_only_items[str(iid)] = qids
+
+    # Assemble per-quest guide records across all quests present in quests.json or qdb or scripts
+    all_qids = set(int(k) for k in quests_zh.keys() if k.isdigit()) | set(qdb.keys()) | set(script_npc.keys())
+    navi_re = re.compile(r'<NAVI>([^<]+)<INFO>([A-Za-z0-9_@.-]+),(\d+),(\d+)')
+
+    guides = {}
+    for qid in sorted(all_qids):
+        rec = {}
+        # 1. Delivery NPC: script completion NPC -> existing <NAVI> in quests.json -> OngoingQuests.lub
+        npc = script_npc.get(qid)
+        if not npc:
+            qz = quests_zh.get(str(qid))
+            if qz:
+                nm = navi_re.search(qz[2]) or navi_re.search(qz[1])
+                if nm:
+                    mp = norm_map(nm.group(2))
+                    if mp and '@' not in mp:
+                        npc = [nm.group(1).strip('[]'), mp, int(nm.group(3)), int(nm.group(4))]
+        if not npc and qid in ongoing_coords:
+            mp, x, y = ongoing_coords[qid]
+            if '@' not in mp:
+                npc = ['任务目标', mp, x, y]
+        if npc:
+            if not npc[0]:
+                npc[0] = '任务NPC'
+            rec['n'] = npc
+
+        # 2. Hunting targets from quest_db.yml + real spawn maps
+        qentry = qdb.get(qid)
+        if qentry and qentry['targets']:
+            hunts = []
+            for t in qentry['targets']:
+                if t['mob'] and t['count'] > 0:
+                    sp_map = t['loc'] or mob_best_map.get(t['mob'], '')
+                    hunts.append([t['mob'], t['count'], sp_map])
+            if hunts:
+                rec['h'] = hunts
+
+        # 3. Required items (from script countitem/delitem + quest_db drops)
+        req = dict(script_items.get(qid, {}))
+        if qentry and qentry['drops']:
+            for dr in qentry['drops']:
+                if dr['item']:
+                    req[dr['item']] = max(req.get(dr['item'], 0), dr['count'])
+        if req:
+            rec['i'] = [[iid, cnt] for iid, cnt in sorted(req.items())]
+
+        # 4. Pure bound quest items safe to clean when completing/erasing this quest
+        bound_clean = sorted(iid for iid in (script_bound.get(qid, set()) | set(req.keys())) if str(iid) in quest_only_items)
+        if bound_clean:
+            rec['b'] = bound_clean
+
+        # 5. Chain indicator
+        if qid in script_chain:
+            rec['c'] = 1
+
+        if rec:
+            guides[str(qid)] = rec
+
+    out = {'q': guides, 'qi': quest_only_items}
+    output_path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    stats = {
+        'total_guides': len(guides),
+        'with_npc': sum(1 for r in guides.values() if 'n' in r),
+        'with_hunts': sum(1 for r in guides.values() if 'h' in r),
+        'with_items': sum(1 for r in guides.values() if 'i' in r),
+        'with_bound_items': sum(1 for r in guides.values() if 'b' in r),
+        'chain_quests': sum(1 for r in guides.values() if r.get('c')),
+        'quest_only_items': len(quest_only_items),
+        'size_kb': round(output_path.stat().st_size / 1024, 1),
+    }
+    return stats
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('--stats', action='store_true')
+    args = p.parse_args()
+    stats = build()
+    print('quest_guide.json 生成完成:', stats)

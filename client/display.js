@@ -83,8 +83,50 @@ function roNPC(text, charName) {
 function roQuest(id, quest) {
   const entry = roZH.quests[id];
   if (!quest || !Array.isArray(entry)) return quest;
-  const [Title, Summary, description] = entry;
-  return {...quest, Title, Summary, Description: [description]};
+  const [Title, Summary, baseDesc] = entry;
+  const guide = roZH.questGuide?.q?.[String(id)];
+  let description = baseDesc;
+  let npcNavi = quest.NpcNavi;
+  let npcPosX = quest.NpcPosX;
+  let npcPosY = quest.NpcPosY;
+  if (guide) {
+    const extras = [];
+    if (Array.isArray(guide.n) && guide.n.length >= 4) {
+      const [nName, nMap, nX, nY] = guide.n;
+      if (!npcNavi && !npcPosX && !npcPosY && nMap) {
+        npcNavi = nMap;
+        npcPosX = nX;
+        npcPosY = nY;
+      }
+      if (!description.includes('<NAVI>') && nMap) {
+        const mapZh = roZH.maps?.[nMap] || nMap;
+        extras.push(`^0055FF交付位置：^000000<NAVI>[${nName || '任务NPC'}]<INFO>${nMap},${nX},${nY}</INFO></NAVI>（${mapZh} ${nX},${nY}）`);
+      }
+    }
+    if (Array.isArray(guide.h) && guide.h.length > 0) {
+      const parts = guide.h.map(([mobId, cnt, spMap]) => {
+        const mobZh = roZH.monsters?.[String(mobId)] || `魔物#${mobId}`;
+        const mapZh = spMap ? (roZH.maps?.[spMap] || spMap) : '';
+        return mapZh ? `${mobZh}×${cnt}（${mapZh}）` : `${mobZh}×${cnt}`;
+      });
+      extras.push(`^007700击杀目标：^000000${parts.join('、')}`);
+    }
+    if (Array.isArray(guide.i) && guide.i.length > 0) {
+      const parts = guide.i.map(([itemId, cnt]) => {
+        const itemZh = roZH.items?.[String(itemId)] || `道具#${itemId}`;
+        return `${itemZh}×${cnt}`;
+      });
+      extras.push(`^994400所需道具：^000000${parts.join('、')}`);
+    }
+    if (extras.length > 0) {
+      description = `${description}\n${extras.join('\n')}`;
+    }
+  }
+  const out = {...quest, Title, Summary, Description: [description]};
+  if (npcNavi !== quest.NpcNavi) out.NpcNavi = npcNavi;
+  if (npcPosX !== quest.NpcPosX) out.NpcPosX = npcPosX;
+  if (npcPosY !== quest.NpcPosY) out.NpcPosY = npcPosY;
+  return out;
 }
 
 function roAidBox(text) {
@@ -363,6 +405,149 @@ function roAutoHuntCreateBridge(deps) {
         return { id: it.GID, dist: d };
       }
       return null;
+    },
+  });
+}
+
+// Safe read/navigation bridge for the optional ro-quest-helper mod. Dormant unless enabled.
+function roQuestCreateBridge(deps) {
+  const { Session, UIManager, MapRenderer, Camera, getQuestList } = deps;
+  const normMap = (m) => String(m || '').replace(/\.(rsw|gat)$/i, '').toLowerCase();
+  const safeGetComp = (name) => {
+    try { return UIManager?.getComponent?.(name) || null; } catch { return null; }
+  };
+
+  return Object.freeze({
+    currentMap() {
+      return normMap(Camera?.currentMap || MapRenderer?.currentMap || '');
+    },
+    inventoryCounts() {
+      const inv = safeGetComp('Inventory');
+      const list = inv?.list || [];
+      const counts = {};
+      for (const item of list) {
+        if (!item || !item.ITID || item.WearState) continue;
+        const id = String(item.ITID);
+        counts[id] = (counts[id] || 0) + (item.count || 1);
+      }
+      return counts;
+    },
+    activeQuests() {
+      const raw = typeof getQuestList === 'function' ? getQuestList() : null;
+      if (!raw || typeof raw !== 'object') return [];
+      const guides = roZH.questGuide?.q || {};
+      const out = [];
+      for (const key of Object.keys(raw)) {
+        const q = raw[key];
+        if (!q || !q.questID) continue;
+        const qid = Number(q.questID);
+        const guide = guides[String(qid)] || null;
+        const hunts = [];
+        if (q.hunt_list && typeof q.hunt_list === 'object') {
+          for (const hk of Object.keys(q.hunt_list)) {
+            const h = q.hunt_list[hk];
+            if (!h) continue;
+            const mobId = Number(h.mobGID || 0);
+            const mobZh = (mobId && roZH.monsters?.[String(mobId)]) || h.mobName || `魔物#${mobId || hk}`;
+            hunts.push({
+              mobId,
+              name: mobZh,
+              count: Number(h.huntCount || 0),
+              max: Number(h.maxCount || 0),
+            });
+          }
+        }
+        const guideNpc = Array.isArray(guide?.n) && guide.n.length >= 4
+          ? {
+              name: guide.n[0] || '任务NPC',
+              map: guide.n[1],
+              mapName: roZH.maps?.[guide.n[1]] || guide.n[1],
+              x: Number(guide.n[2] || 0),
+              y: Number(guide.n[3] || 0),
+            }
+          : (q.npc_navi ? {
+              name: '任务目标',
+              map: normMap(q.npc_navi),
+              mapName: roZH.maps?.[normMap(q.npc_navi)] || normMap(q.npc_navi),
+              x: Number(q.npc_pos_x || 0),
+              y: Number(q.npc_pos_y || 0),
+            } : null);
+        const guideHunts = Array.isArray(guide?.h)
+          ? guide.h.map(([mobId, count, spMap]) => ({
+              mobId,
+              name: roZH.monsters?.[String(mobId)] || `魔物#${mobId}`,
+              count,
+              map: spMap || '',
+              mapName: spMap ? (roZH.maps?.[spMap] || spMap) : '',
+            }))
+          : [];
+        const guideItems = Array.isArray(guide?.i)
+          ? guide.i.map(([itemId, count]) => ({
+              id: itemId,
+              name: roZH.items?.[String(itemId)] || `道具#${itemId}`,
+              count,
+            }))
+          : [];
+        const boundItems = Array.isArray(guide?.b) ? guide.b.slice() : [];
+        const zhEntry = roZH.quests?.[String(qid)];
+        out.push({
+          id: qid,
+          active: Number(q.active ?? 1),
+          title: (zhEntry && zhEntry[0]) || q.title || `任务 #${qid}`,
+          summary: (zhEntry && zhEntry[1]) || q.summary || '',
+          description: (zhEntry && zhEntry[2]) || (Array.isArray(q.description) ? q.description.join('\n') : String(q.description || '')),
+          hunts,
+          guideHunts,
+          guideItems,
+          boundItems,
+          npc: guideNpc,
+          chain: Boolean(guide?.c),
+          endTime: Number(q.end_time || 0),
+        });
+      }
+      return out;
+    },
+    questOnlyItems() {
+      const qi = roZH.questGuide?.qi || {};
+      const out = {};
+      for (const [id, qids] of Object.entries(qi)) {
+        out[id] = {
+          id: Number(id),
+          name: roZH.items?.[id] || `道具#${id}`,
+          quests: Array.isArray(qids) ? qids : [],
+          questTitles: (Array.isArray(qids) ? qids : []).map((q) => roZH.quests?.[String(q)]?.[0] || `任务 #${q}`),
+        };
+      }
+      return out;
+    },
+    navigateTo(map, x, y, label) {
+      const pc = Session?.Entity;
+      const nav = safeGetComp('Navigation');
+      const startMap = MapRenderer?.currentMap || Camera?.currentMap;
+      if (!pc || !nav || !startMap || !map) return false;
+      if (!nav.__active && typeof nav.append === 'function') {
+        nav.append();
+      }
+      const root = nav.getRoot?.();
+      if (root) {
+        const ws = root.querySelector('.search-workspace');
+        const acts = root.querySelector('.search-actions');
+        const mc = root.querySelector('.map-container');
+        if (ws) ws.style.display = 'none';
+        if (acts) acts.style.display = 'none';
+        if (mc) mc.style.display = 'flex';
+      }
+      const endMap = normMap(map);
+      nav.navigateTo({
+        startMap,
+        startX: pc.position?.[0] | 0,
+        startY: pc.position?.[1] | 0,
+        endMap,
+        endX: Number(x) | 0,
+        endY: Number(y) | 0,
+        displayName: label || `${roZH.maps?.[endMap] || endMap} (${x | 0}, ${y | 0})`,
+      });
+      return true;
     },
   });
 }

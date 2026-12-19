@@ -1,0 +1,7 @@
+{
+  "name": "ro-quest-helper",
+  "version": "1.0.0",
+  "author": "RO Project",
+  "description": "养老任务助手：补全任务详细攻略与交付NPC坐标、地面寻路与一键直达传送、安全一键完成/放弃任务及无用任务道具一键清理（Alt+J）",
+  "requires": { "app": ">=1.8.8", "era": "renewal" }
+}
