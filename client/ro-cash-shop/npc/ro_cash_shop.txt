@@ -1,6 +1,7 @@
 //===== RO Project: ro-cash-shop =============================================
 //= 独立在线商城配套服务端：
-//=   - 维护 ro_cash_topup 充值队列，支持管理后台对在线/离线账号实时发放或调整 #CASHPOINTS
+//=   - 仅使用 ragnarok_mods 允许的只读 SELECT 读取 ro_cash_topup 队列（零写入权限依赖）
+//=   - 通过账号持久化水位变量 #RO_CASH_LAST_ID 保证每笔充值精确入账一次、绝不重复发点
 //=   - 玩家登录（OnPCLoginEvent）、每 5 秒轮询、@cash 指令与「商城大使」NPC 均可即时到账
 //=   - 零 conf/groups.yml 冲突（使用 bindatcmd "cash", 0, 99）
 //============================================================================
@@ -9,16 +10,6 @@
 	end;
 
 OnInit:
-	query_sql "CREATE TABLE IF NOT EXISTS `ro_cash_topup` (" +
-		"`id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY," +
-		"`account_id` INT UNSIGNED NOT NULL," +
-		"`delta` INT NOT NULL," +
-		"`note` VARCHAR(120) NOT NULL DEFAULT ''," +
-		"`status` TINYINT NOT NULL DEFAULT 0," +
-		"`created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP," +
-		"`applied_at` DATETIME NULL," +
-		"INDEX `idx_acc_status` (`account_id`, `status`)" +
-		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
 	bindatcmd "cash", strnpcinfo(3) + "::OnCashCmd", 0, 99;
 	initnpctimer;
 	end;
@@ -47,7 +38,7 @@ OnCashCmd:
 S_DeliverCurrent:
 	.@aid = getcharid(3);
 	if (.@aid <= 0) return;
-	.@rows = query_sql("SELECT `id`, `delta`, `note` FROM `ro_cash_topup` WHERE `account_id` = " + .@aid + " AND `status` = 0 ORDER BY `id` ASC LIMIT 20", .@ids, .@deltas, .@notes$);
+	.@rows = query_sql("SELECT `id`, `delta` FROM `ro_cash_topup` WHERE `account_id` = " + .@aid + " AND `id` > " + #RO_CASH_LAST_ID + " ORDER BY `id` ASC LIMIT 20", .@ids, .@deltas);
 	if (.@rows <= 0) return;
 	.@total_delta = 0;
 	for (.@k = 0; .@k < .@rows; .@k++) {
@@ -55,8 +46,8 @@ S_DeliverCurrent:
 		.@new_bal = #CASHPOINTS + .@d;
 		if (.@new_bal < 0) .@new_bal = 0;
 		#CASHPOINTS = .@new_bal;
+		#RO_CASH_LAST_ID = .@ids[.@k];
 		.@total_delta += .@d;
-		query_sql "UPDATE `ro_cash_topup` SET `status` = 1, `applied_at` = NOW() WHERE `id` = " + .@ids[.@k];
 	}
 	specialeffect2 EF_COIN;
 	if (.@total_delta >= 0) {
@@ -68,17 +59,17 @@ S_DeliverCurrent:
 }
 
 prontera,170,182,4	script	商城大使#ro	4_F_KAFRA7,{
-	// 打开对话时自动先结算待到账点券
+	// 打开对话时自动先结算待到账点券（纯只读 SELECT + 水位变量防重）
 	.@aid = getcharid(3);
-	.@rows = query_sql("SELECT `id`, `delta` FROM `ro_cash_topup` WHERE `account_id` = " + .@aid + " AND `status` = 0 ORDER BY `id` ASC LIMIT 20", .@ids, .@deltas);
+	.@rows = query_sql("SELECT `id`, `delta` FROM `ro_cash_topup` WHERE `account_id` = " + .@aid + " AND `id` > " + #RO_CASH_LAST_ID + " ORDER BY `id` ASC LIMIT 20", .@ids, .@deltas);
 	if (.@rows > 0) {
 		.@sum = 0;
 		for (.@k = 0; .@k < .@rows; .@k++) {
 			.@nb = #CASHPOINTS + .@deltas[.@k];
 			if (.@nb < 0) .@nb = 0;
 			#CASHPOINTS = .@nb;
+			#RO_CASH_LAST_ID = .@ids[.@k];
 			.@sum += .@deltas[.@k];
-			query_sql "UPDATE `ro_cash_topup` SET `status` = 1, `applied_at` = NOW() WHERE `id` = " + .@ids[.@k];
 		}
 		specialeffect2 EF_COIN;
 		mes "[商城大使]";

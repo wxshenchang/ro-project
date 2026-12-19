@@ -521,6 +521,13 @@ class CashPointsAdminService:
         with self._lock:
             try:
                 self._ensure_table()
+                # Reconcile rows already delivered in-memory by RoCashDelivery (#RO_CASH_LAST_ID watermark)
+                self._run_sql(
+                    "UPDATE ro_cash_topup t "
+                    "JOIN acc_reg_num r ON r.account_id = t.account_id AND r.`key` = '#RO_CASH_LAST_ID' AND r.`index` = 0 "
+                    "SET t.status = 1, t.applied_at = COALESCE(t.applied_at, NOW()) "
+                    "WHERE t.status = 0 AND t.id <= r.value;"
+                )
                 acc_out = self._run_sql(
                     "SELECT l.account_id, l.userid, l.group_id, "
                     "COALESCE(a.value, 0) AS cash_points, "
@@ -606,13 +613,17 @@ class CashPointsAdminService:
                     msg = f'账号 {userid} 当前在线，已加入实时发放队列（{"+" if delta > 0 else ""}{delta} 点券，5 秒内自动到账并弹窗提示）。'
                     mode = 'queued_online'
                 else:
-                    # Apply immediately to acc_reg_num and record as delivered
+                    # Apply immediately to acc_reg_num (#CASHPOINTS + watermark #RO_CASH_LAST_ID) so login never double-credits
                     self._run_sql(
+                        f"INSERT INTO `ro_cash_topup` (`account_id`, `delta`, `note`, `status`, `applied_at`) "
+                        f"VALUES ({account_id}, {delta}, '{safe_note}', 1, NOW()); "
+                        f"SET @tid = LAST_INSERT_ID(); "
                         f"INSERT INTO `acc_reg_num` (`account_id`, `key`, `index`, `value`) "
                         f"VALUES ({account_id}, '#CASHPOINTS', 0, GREATEST(0, {delta})) "
                         f"ON DUPLICATE KEY UPDATE `value` = GREATEST(0, `value` + ({delta})); "
-                        f"INSERT INTO `ro_cash_topup` (`account_id`, `delta`, `note`, `status`, `applied_at`) "
-                        f"VALUES ({account_id}, {delta}, '{safe_note}', 1, NOW());"
+                        f"INSERT INTO `acc_reg_num` (`account_id`, `key`, `index`, `value`) "
+                        f"VALUES ({account_id}, '#RO_CASH_LAST_ID', 0, @tid) "
+                        f"ON DUPLICATE KEY UPDATE `value` = GREATEST(`value`, @tid);"
                     )
                     msg = f'账号 {userid} 离线直充成功（{"+" if delta > 0 else ""}{delta} 点券），下次上线即可直接在商城消费。'
                     mode = 'instant_offline'
