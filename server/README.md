@@ -33,3 +33,9 @@ python3 tools/solo_quests.py "$SOURCE" runtime/build/ro-solo-quests
 任务库按 Mob 或目标 Id 仅覆盖 Count。普通目标 1～3 保留，其他向上取五分之一，单目标上限 10，多目标每项和材料上限 5。Boss、禁杀和未核实的材料逻辑保留。solo_materials.json 依次记录任务号、物品号、原数量和行号，负行号为共用检查和扣除的参数行。脚本哈希变化时需重新核对。生成目录包含第三方脚本，仅留在本机。
 
 由 RO-00 在无人在线的维护窗口备份现有客户端三文件、ro-zh-cn 和 enabled.txt，停服后将生成目录装入 runtime/world/state/mods/，启用 ro-solo-quests，运行 python3 tools/build_client.py --install 再启动。构建时从已启用 Mod 的 counts.json 同步任务日志与助手。回滚时停服移出 Mod、还原启用列表和客户端备份再启动。无需修改玩家数据库。检查地图服加载条数、NPC 重复报错、Alt+U 与 Alt+J。
+
+## 怪物等级与血量
+
+独立模组 `server/ro-mob-info` 只提供战斗配置 `show_mob_info: 5`（等级 4 加当前／最大 HP 1）。不依赖任务减负或中文词库，无需重建客户端。RO-00 用 `./tools/stack mod-check "$PWD/server/ro-mob-info"` 校验，停服后将整个目录放入 `runtime/world/state/mods/`，在模组列表启用 `ro-mob-info` 并启动世界。关闭后重启即撤销本层配置。
+
+验收时检查地图容器内 `/rathena/conf/import/battle_conf.txt` 只有一条生效的 `show_mob_info: 5`，并检查普通魔物的名牌。不要编辑自动生成的战斗配置，也不要在高级配置或其他 Mod 中重复覆盖这个键。

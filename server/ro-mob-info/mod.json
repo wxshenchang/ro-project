@@ -1,0 +1,8 @@
+{
+  "name": "ro-mob-info",
+  "version": "1.0.0",
+  "author": "RO Project",
+  "description": "在怪物名牌显示实时等级和当前／最大生命值。独立于汉化和任务减负，切换后重启世界生效。",
+  "default": "off",
+  "requires": { "app": ">=1.8.8", "era": "any" }
+}
