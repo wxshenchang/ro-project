@@ -100,6 +100,12 @@ function roAutoHuntCreateBridge(deps) {
         if (isLivingMob(m, pc) && dist2d(pc.position, m.position) <= 18) nearbyMobCount++;
       }
       const focusLivingMob = isLivingMob(focus, pc);
+      const itemType = pc.constructor.TYPE_ITEM;
+      const items = EntityManager?.getEntitiesSortedByDistance?.(pc, itemType) || [];
+      let nearbyItemCount = 0;
+      for (const it of items) {
+        if (it && it.remove_tick === 0 && dist2d(pc.position, it.position) <= 10) nearbyItemCount++;
+      }
       const map = String(Camera?.currentMap || '').replace(/\.(rsw|gat)$/i, '').toLowerCase();
       return {
         id: pc.GID,
@@ -115,6 +121,7 @@ function roAutoHuntCreateBridge(deps) {
         pos: [pc.position?.[0] | 0, pc.position?.[1] | 0],
         input: inputState ? inputState() : { canMove: false },
         nearbyMobCount,
+        nearbyItemCount,
         target: focus ? {
           id: focus.GID,
           name: String(focus.display?.name || ''),
@@ -270,6 +277,32 @@ function roAutoHuntCreateBridge(deps) {
       act.action = wantSit ? 2 : 3;
       Network.sendPacket(act);
       return true;
+    },
+    pickupNearestItem(excludeIds = [], maxDist = 10) {
+      const pc = Session?.Entity;
+      if (!pc || !inputState?.().canMove || pc.action === pc.ACTION.DIE) return null;
+      const blocked = new Set(Array.isArray(excludeIds) ? excludeIds : []);
+      const items = EntityManager?.getEntitiesSortedByDistance?.(pc, pc.constructor.TYPE_ITEM) || [];
+      for (const it of items) {
+        if (!it || it.remove_tick !== 0 || blocked.has(it.GID)) continue;
+        const d = dist2d(pc.position, it.position);
+        if (d > maxDist) break;
+        const pkt = PacketVerManager.value >= 20180307 ? new PACKET.CZ.ITEM_PICKUP2 : new PACKET.CZ.ITEM_PICKUP;
+        pkt.ITAID = it.GID;
+        if (typeof pc.lookTo === 'function') pc.lookTo(it.position[0], it.position[1]);
+        ExtensionRuntime?.movement?.clear?.('attack');
+        if (d > 2) {
+          Session.moveAction = pkt;
+          const move = PacketVerManager.value >= 20180307 ? new PACKET.CZ.REQUEST_MOVE2 : new PACKET.CZ.REQUEST_MOVE;
+          move.dest[0] = Math.round(it.position[0]);
+          move.dest[1] = Math.round(it.position[1]);
+          Network.sendPacket(move);
+        } else {
+          Network.sendPacket(pkt);
+        }
+        return { id: it.GID, dist: d };
+      }
+      return null;
     },
   });
 }

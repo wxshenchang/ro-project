@@ -3,12 +3,18 @@
 //=   @roautohunt <id> status      -> <is_town>|<is_noskill>|<map_name>
 //=   @roautohunt <id> autoloot 1  -> enables 100% autoloot silently
 //=   @roautohunt <id> autoloot 0  -> disables autoloot silently
+//=   @roautohunt <id> storage     -> opens 600-slot personal Kafra storage
+//=   OnPCLoginEvent               -> grants Enlarge Weight Limit Lv.10 (+2000)
 //= Zero conf/groups.yml entries so it never conflicts with player-commands.
 //===========================================================================
 -	script	RoAutoHunt	-1,{
 	end;
 OnInit:
 	bindatcmd "roautohunt", strnpcinfo(3) + "::OnCmd", 0, 99;
+	end;
+OnPCLoginEvent:
+	if (getskilllv("ALL_INCCARRY") < 10)
+		skill "ALL_INCCARRY", 10, SKILL_PERM;
 	end;
 OnCmd:
 	.@req$ = .@atcmd_parameters$[0];
@@ -27,6 +33,11 @@ OnCmd:
 		else
 			atcommand "@autoloot 0";
 		dispbottom "@@reply " + .@req$ + " 1/1 ok:" + (.@on ? 1 : 0);
+		end;
+	}
+	if (.@op$ == "storage") {
+		dispbottom "@@reply " + .@req$ + " 1/1 ok";
+		openstorage;
 		end;
 	}
 	dispbottom "@@reply " + .@req$ + " 1/1 err";

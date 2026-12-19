@@ -1,7 +1,7 @@
 {
   "name": "ro-auto-hunt",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "RO Project",
-  "description": "全职业养老挂机助手：自动寻怪打怪、指向/范围/自身技能施放、自动喝药、脱战坐下回血蓝、自动全拾取与城镇切图保护（Alt+H）",
+  "description": "全职业养老挂机助手：自动寻怪打怪、技能施放、自动喝药与拾取宝箱、界面一键随身仓库及上线满负重福利（Alt+H）",
   "requires": { "app": ">=1.8.8", "era": "renewal" }
 }

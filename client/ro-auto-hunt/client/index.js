@@ -6,6 +6,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     combatMode: 'hybrid',     // 'hybrid' (普攻+技能) | 'skill_only' (纯技能/法师)
     patrolMode: 'small',      // 'none' (定点) | 'small' (10格) | 'medium' (22格)
     autoLoot: true,
+    autoPickup: true,
     autoRest: true,
     restBelowHp: 60,
     restBelowSp: 30,
@@ -49,6 +50,7 @@ export function normalizeConfig(raw = {}) {
         combatMode: src.combatMode === 'skill_only' ? 'skill_only' : 'hybrid',
         patrolMode: ['none', 'small', 'medium'].includes(src.patrolMode) ? src.patrolMode : 'small',
         autoLoot: src.autoLoot !== false,
+        autoPickup: src.autoPickup !== false,
         autoRest: src.autoRest !== false,
         restBelowHp,
         restBelowSp,
@@ -118,6 +120,8 @@ export function createAutoHuntEngine({
     let trackedTargetSince = 0;
     let trackedTargetDealt = false;
     const stuckMobs = new Map(); // gid -> expireTs
+    const triedItems = new Map(); // item gid -> expireTs
+    let lastPickupAt = 0;
 
     let lastMobSeenAt = 0;
     let patrolActive = false;
@@ -147,6 +151,7 @@ export function createAutoHuntEngine({
         trackedTargetId = 0;
         trackedTargetDealt = false;
         stuckMobs.clear();
+        triedItems.clear();
         setStatus(reasonStatus, reasonMsg);
     };
 
@@ -237,6 +242,9 @@ export function createAutoHuntEngine({
     const pruneStuck = (ts) => {
         for (const [gid, exp] of stuckMobs) {
             if (exp <= ts) stuckMobs.delete(gid);
+        }
+        for (const [gid, exp] of triedItems) {
+            if (exp <= ts) triedItems.delete(gid);
         }
     };
 
@@ -373,8 +381,22 @@ export function createAutoHuntEngine({
             }
         }
 
-        // 5. Combat — acquire target, blacklist stuck mobs, cast skills / auto-attack
+        // 4.5 Ground item / treasure chest pickup between kills (when not being hit)
         pruneStuck(ts);
+        if (config.autoPickup && !trackedTargetId && (ts - lastHurtAt >= 1500)
+            && (st.nearbyItemCount || 0) > 0 && ts - lastPickupAt >= 1200
+            && typeof bridge.pickupNearestItem === 'function') {
+            const picked = bridge.pickupNearestItem([...triedItems.keys()], 10);
+            if (picked) {
+                lastPickupAt = ts;
+                triedItems.set(picked.id, ts + 12000);
+                stopPatrol();
+                setStatus('fighting', `拾取地面掉落/宝箱中 (击杀 ${kills})`);
+                return;
+            }
+        }
+
+        // 5. Combat — acquire target, blacklist stuck mobs, cast skills / auto-attack
 
         if (trackedTargetId && ts - trackedTargetSince > 10000 && !trackedTargetDealt) {
             stuckMobs.set(trackedTargetId, ts + 15000);
@@ -537,6 +559,9 @@ const STYLE = `
 .launcher #quickToggle {
     border-right: 1px solid rgba(138, 121, 90, 0.45);
     min-width: 24px;
+}
+.launcher #storageBtn {
+    border-left: 1px solid rgba(138, 121, 90, 0.45);
 }
 .launcher.running {
     border-color: #2e7d32;
@@ -716,6 +741,7 @@ export default function init(parameters, api) {
     <div class="launcher hidden" id="launcher">
         <button id="quickToggle" title="一键开始/停止挂机">▶</button>
         <button id="openPanel" title="打开自动挂机设置 (Alt+H)">挂机</button>
+        <button id="storageBtn" title="随时打开 600 格个人随身仓库">仓库</button>
     </div>
     <div class="panel hidden" id="panel">
         <div class="head" id="dragHead">
@@ -730,7 +756,8 @@ export default function init(parameters, api) {
             </div>
             <div class="main-actions">
                 <button class="primary-btn" id="startStopBtn">▶ 开始挂机</button>
-                <button class="ghost-btn" id="refreshSlotsBtn" title="重新读取游戏快捷栏 F1-F9">↻ 刷新快捷栏</button>
+                <button class="ghost-btn" id="panelStorageBtn" title="打开随身仓库">仓库</button>
+                <button class="ghost-btn" id="refreshSlotsBtn" title="重新读取游戏快捷栏 F1-F9">↻ 快捷栏</button>
             </div>
 
             <div class="group">
@@ -751,6 +778,7 @@ export default function init(parameters, api) {
                     </select>
                 </div>
                 <label class="check-row"><input type="checkbox" id="autoLoot"> 开启挂机时自动打开全拾取（@autoloot）</label>
+                <label class="check-row"><input type="checkbox" id="autoPickup"> 自动拾取地面掉落与宝箱</label>
                 <label class="check-row"><input type="checkbox" id="autoRest"> 脱战自动坐下回血/回蓝（受击立即起身）</label>
                 <div class="rest-nums">
                     <span class="unit">HP &lt; <input type="number" id="restBelowHp" min="10" max="90">% 坐下</span>
@@ -892,6 +920,7 @@ export default function init(parameters, api) {
         $('combatMode').value = cfg.combatMode;
         $('patrolMode').value = cfg.patrolMode;
         $('autoLoot').checked = cfg.autoLoot;
+        $('autoPickup').checked = cfg.autoPickup;
         $('autoRest').checked = cfg.autoRest;
         for (const numId of ['restBelowHp', 'restBelowSp', 'atkSkill1Sec', 'atkSkill2Sec', 'hpPct', 'spPct', 'healPct', 'escapePct', 'buff1Sec', 'buff2Sec']) {
             $(numId).value = String(cfg[numId]);
@@ -909,6 +938,7 @@ export default function init(parameters, api) {
     $('combatMode').addEventListener('change', (e) => savePatch({ combatMode: e.target.value }));
     $('patrolMode').addEventListener('change', (e) => savePatch({ patrolMode: e.target.value }));
     $('autoLoot').addEventListener('change', (e) => savePatch({ autoLoot: e.target.checked }));
+    $('autoPickup').addEventListener('change', (e) => savePatch({ autoPickup: e.target.checked }));
     $('autoRest').addEventListener('change', (e) => savePatch({ autoRest: e.target.checked }));
     for (const numId of ['restBelowHp', 'restBelowSp', 'atkSkill1Sec', 'atkSkill2Sec', 'hpPct', 'spPct', 'healPct', 'escapePct', 'buff1Sec', 'buff2Sec']) {
         $(numId).addEventListener('change', (e) => {
@@ -953,10 +983,18 @@ export default function init(parameters, api) {
         if (panelOpen) syncFormFromConfig();
     };
 
+    const openStorage = async () => {
+        try {
+            await api.server.request('roautohunt', 'storage');
+        } catch {}
+    };
+
     $('openPanel').addEventListener('click', () => setPanelOpen(!panelOpen));
     $('closePanel').addEventListener('click', () => setPanelOpen(false));
     $('quickToggle').addEventListener('click', toggleRun);
     $('startStopBtn').addEventListener('click', toggleRun);
+    $('storageBtn').addEventListener('click', openStorage);
+    $('panelStorageBtn').addEventListener('click', openStorage);
     $('refreshSlotsBtn').addEventListener('click', populateSlotSelects);
 
     // Draggable header

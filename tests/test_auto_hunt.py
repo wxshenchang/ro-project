@@ -13,6 +13,8 @@ class AutoHuntTests(unittest.TestCase):
         self.assertIn('bindatcmd "roautohunt"', npc)
         self.assertIn('MF_TOWN', npc)
         self.assertIn('@autoloot 100', npc)
+        self.assertIn('openstorage;', npc)
+        self.assertIn('ALL_INCCARRY', npc)
         # Never ship conf/groups.yml so it cannot conflict with player-commands
         self.assertFalse((ROOT / 'client/ro-auto-hunt/conf/groups.yml').exists())
 
@@ -44,7 +46,10 @@ const pc = {{
     position: [100, 100],
     life: {{ hp: 500, hp_max: 1000, sp: 200, sp_max: 200 }},
     cast: {{ display: false }},
-    constructor: {{ TYPE_MOB: 5 }},
+    constructor: {{ TYPE_MOB: 5, TYPE_ITEM: 6 }},
+}};
+const groundChest = {{
+    GID: 3001, objecttype: 6, remove_tick: 0, position: [104, 100],
 }};
 const mobAlive = {{
     GID: 2001, objecttype: 5, ACTION, action: ACTION.IDLE, remove_tick: 0,
@@ -74,7 +79,7 @@ const bridge = roAutoHuntCreateBridge({{
         get: (id) => entityMap.get(id) || null,
         getFocusEntity: () => focusEntity,
         setFocusEntity: (e) => {{ focusEntity = e; }},
-        getEntitiesSortedByDistance: () => [mobDead, mobFriendly, mobAlive],
+        getEntitiesSortedByDistance: (self, type) => (type === 6 ? [groundChest] : [mobDead, mobFriendly, mobAlive]),
     }},
     PathFinding: {{
         search: (x0, y0, x1, y1, r, out) => {{ out.push(x0, y0, x1, y1); return 2; }},
@@ -101,7 +106,7 @@ const bridge = roAutoHuntCreateBridge({{
         remove: () => {{ targetSelFlag = 0; targetSelSkill = null; targetSelRemoved++; }},
     }},
     Network: {{ sendPacket: (p) => sentPackets.push(p) }},
-    PACKET: {{ CZ: {{ REQUEST_ACT: function(){{}}, REQUEST_ACT2: function(){{}}, REQUEST_MOVE: function(){{}}, REQUEST_MOVE2: function(){{}} }} }},
+    PACKET: {{ CZ: {{ REQUEST_ACT: function(){{}}, REQUEST_ACT2: function(){{}}, REQUEST_MOVE: function(){{ this.dest = [0, 0]; }}, REQUEST_MOVE2: function(){{ this.dest = [0, 0]; }}, ITEM_PICKUP: function(){{}}, ITEM_PICKUP2: function(){{}} }} }},
     PacketVerManager: {{ value: 20221005 }},
     DB: {{
         getSkillName: (id) => ({{ 5: '狂击', 28: '治愈术', 89: '暴风雪' }}[id] || ''),
@@ -143,6 +148,12 @@ pc.action = ACTION.SIT;
 assert.equal(bridge.setSit(false), true);
 assert.equal(sentPackets.at(-1).action, 3);
 pc.action = ACTION.IDLE;
+
+// Ground item / treasure chest pickup (walk + pickup moveAction when dist > 2)
+assert.equal(st0.nearbyItemCount, 1);
+const picked = bridge.pickupNearestItem([], 10);
+assert.equal(picked.id, 3001);
+assert.equal(bridge.pickupNearestItem([3001], 10), null);
 
 // 2. Test createAutoHuntEngine deterministic state machine
 let fakeNow = 10000;
