@@ -80,7 +80,7 @@ def load_mob_index(world):
         best = max(mcounts.items(), key=lambda kv: (0 if kv[0].startswith(('pvp_', 'gvg_', 'guild_')) else 1, kv[1]))
         best_map[mid] = best[0]
         best_count[mid] = best[1]
-    return aegis_to_id, mob_level, mob_mvp, best_map, best_count
+    return aegis_to_id, mob_level, mob_mvp, best_map, best_count, mob_spawns
 
 
 def parse_item_aegis_map(paths):
@@ -604,7 +604,19 @@ def build(output_path=LOC / 'quest_guide.json'):
     items_zh = json.loads((LOC / 'items/zh-CN.json').read_text(encoding='utf-8'))
     nameplates = json.loads((LOC / 'nameplates.json').read_text(encoding='utf-8'))
 
-    mob_aegis, mob_level, mob_mvp, mob_best_map, mob_best_count = load_mob_index(world)
+    mob_aegis, mob_level, mob_mvp, mob_best_map, mob_best_count, mob_spawns = load_mob_index(world)
+
+    def pick_hunt_map(mob_id, npc_map=''):
+        if npc_map:
+            prefix = re.sub(r'\d+$', '', npc_map)
+            if len(prefix) >= 4 and mob_id in mob_spawns:
+                same_region = [
+                    (mp, cnt) for mp, cnt in mob_spawns[mob_id].items()
+                    if mp.startswith(prefix) and not mp.startswith(('pvp_', 'gvg_', 'guild_'))
+                ]
+                if same_region:
+                    return max(same_region, key=lambda kv: kv[1])[0]
+        return mob_best_map.get(mob_id, '')
     ongoing_coords = parse_ongoing_quests_lua(world)
 
     with tempfile.TemporaryDirectory() as td:
@@ -692,9 +704,10 @@ def build(output_path=LOC / 'quest_guide.json'):
         qentry = qdb.get(qid)
         if qentry and qentry['targets']:
             hunts = []
+            npc_map = npc[1] if npc else ''
             for t in qentry['targets']:
                 if t['mob'] and t['count'] > 0:
-                    sp_map = t['loc'] or mob_best_map.get(t['mob'], '')
+                    sp_map = t['loc'] or pick_hunt_map(t['mob'], npc_map)
                     hunts.append([t['mob'], mob_level.get(t['mob'], 0), t['count'], sp_map])
             if hunts:
                 rec['h'] = hunts

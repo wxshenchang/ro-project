@@ -2,6 +2,15 @@
 function roLabel(text) {
   return Object.hasOwn(roZH.ui, text) ? roZH.ui[text] : text;
 }
+function roMobName(job, raw) {
+  const zh = roZH.monsters?.[job];
+  if (!zh) return raw;
+  if (typeof raw !== 'string') return zh;
+  // Preserve rAthena show_mob_info prefix ("Lv.XX ") and/or HP suffix (" (HP/MaxHP...)" or " HP/MaxHP")
+  const m = /^(Lv\.\d+\s+)?(.*?)(\s*(?:\([^)]*\)|\d+\/\d+.*))?$/i.exec(raw);
+  if (m && (m[1] || m[3])) return `${m[1] || ''}${zh}${m[3] || ''}`;
+  return zh;
+}
 function roNpcLookup(key) {
   if (Object.hasOwn(roZH.npc, key)) return roZH.npc[key];
   if (Object.hasOwn(roZH.ui, key)) return roZH.ui[key];

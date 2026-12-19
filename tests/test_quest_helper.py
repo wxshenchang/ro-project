@@ -61,8 +61,14 @@ import {{
 }} from {json.dumps(mod_uri)};
 
 const roZH = {json.dumps(data, ensure_ascii=False)};
-const loader = new Function('roZH', {json.dumps(display_src)} + '\\nreturn {{ roQuest, roQuestCreateBridge }};');
-const {{ roQuest, roQuestCreateBridge }} = loader(roZH);
+const loader = new Function('roZH', {json.dumps(display_src)} + '\\nreturn {{ roQuest, roMobName, roQuestCreateBridge }};');
+const {{ roQuest, roMobName, roQuestCreateBridge }} = loader(roZH);
+
+// 0. roMobName translates monster name while preserving rAthena show_mob_info level & HP
+assert.equal(roMobName(1175, 'Tarou'), '白鼠');
+assert.equal(roMobName(1175, 'Lv.22 Tarou (356/356)'), 'Lv.22 白鼠 (356/356)');
+assert.equal(roMobName(1002, 'Lv.1 Poring (55/55 | 100%)'), 'Lv.1 波利 (55/55 | 100%)');
+assert.equal(roZH.questGuide.q['7135'].h[0][3], 'prt_sewb2');
 
 // 1. roQuest preserves original clean Chinese description in native Alt+U window
 const q7472 = roQuest(7472, {{ Title: 'First step', RewardEXP: 123, NpcPosX: 0, Description: [] }});

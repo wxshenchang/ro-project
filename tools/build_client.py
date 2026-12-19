@@ -103,7 +103,13 @@ def patch(source,data):
         'function onGlobalAnnounce(a){':'function onGlobalAnnounce(a){a.msg=roNPC(a.msg);',
         'function onEntityTalkColor(a){':'function onEntityTalkColor(a){a.msg=roNPC(a.msg);',
         'function onEntityIdentity(a){const Ge=EntityManager.get(a.AID);if(Ge){':
-        'function onEntityIdentity(a){const Ge=EntityManager.get(a.AID);if(Ge){if(Ge.objecttype===Ge.constructor.TYPE_MOB)a.CName=roZH.monsters[Ge.job]??a.CName;',
+        'function onEntityIdentity(a){const Ge=EntityManager.get(a.AID);if(Ge){if(Ge.objecttype===Ge.constructor.TYPE_MOB)a.CName=roMobName(Ge.job,a.CName);',
+        'mobName:Ge.mobName||""':
+        'mobName:roZH.monsters[Ge.mobGID]||Ge.mobName||""',
+        'mobName:el.mobName||""':
+        'mobName:roZH.monsters[el.mobGID]||el.mobName||""',
+        'mobName:tl.mobName||""':
+        'mobName:roZH.monsters[tl.mobGID]||tl.mobName||""',
         'NpcBox_default.setText(a.msg,a.NAID)':'NpcBox_default.setText(roNPC(a.msg),a.NAID)',
         'NpcMenu_default.setMenu(a.msg,a.NAID)':'NpcMenu_default.setMenu(a.msg.split(":").map(roNPC).join(":"),a.NAID)',
         'return MsgStringTable[a]}static getMessageEmotionCSV':'return roLabel(MsgStringTable[a])}static getMessageEmotionCSV',
