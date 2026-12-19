@@ -2,6 +2,64 @@
 function roLabel(text) {
   return Object.hasOwn(roZH.ui, text) ? roZH.ui[text] : text;
 }
+function roNpcLookup(key) {
+  if (Object.hasOwn(roZH.npc, key)) return roZH.npc[key];
+  if (Object.hasOwn(roZH.ui, key)) return roZH.ui[key];
+  return null;
+}
+
+function roNpcPlace(raw) {
+  const exact = roNpcLookup(raw);
+  if (exact !== null) return exact;
+  const m = /^(.+?)\s+(F?\d+|Level \d+)$/.exec(raw);
+  if (m) {
+    const base = roNpcLookup(m[1]);
+    if (base !== null) {
+      const suffix = m[2].startsWith('Level ') ? `第${m[2].slice(6)}层` : m[2];
+      return `${base} ${suffix}`;
+    }
+  }
+  return raw;
+}
+
+function roCommonNpcDynamic(text) {
+  let m;
+  if ((m = /^Healing costs ([\d,]+) Zeny\.$/.exec(text))) return `治疗需要 ${m[1]} 赞尼。`;
+  if ((m = /^This is style #(\d+)\.$/.exec(text))) return `当前为第 ${m[1]} 号样式。`;
+  if ((m = /^~ Next \(\^0055FF(\d+)\^000000\)$/.exec(text))) return `~ 下一个 (^0055FF${m[1]}^000000)`;
+  if ((m = /^~ Previous \(\^0055FF(\d+)\^000000\)$/.exec(text))) return `~ 上一个 (^0055FF${m[1]}^000000)`;
+  if ((m = /^~ Revert to original \(\^0055FF(\d+)\^000000\)$/.exec(text))) return `~ 恢复初始样式 (^0055FF${m[1]}^000000)`;
+  if ((m = /^Choose a style between 1 - (\d+)\.$/.exec(text))) return `请选择 1 - ${m[1]} 之间的样式编号。`;
+  if ((m = /^Do you want to change into \^0055FF(.+?)\^000000 class\?$/.exec(text))) {
+    return `确定要转职为 ^0055FF${roNpcLookup(m[1]) ?? m[1]}^000000 吗？`;
+  }
+  if ((m = /^~ Change into \^0055FF(.+?)\^000000 class$/.exec(text))) {
+    return `~ 转职为 ^0055FF${roNpcLookup(m[1]) ?? m[1]}^000000`;
+  }
+  if ((m = /^A base level of (\d+) is required to turn into (?:a|an) (.+?)\.$/.exec(text))) {
+    return `转职为 ${roNpcLookup(m[2]) ?? m[2]} 需要基本等级达到 ${m[1]} 级。`;
+  }
+  if ((m = /^Level requirement: \^0055FF(\d+)\^000000 \(\^bb0000Base\^000000\) \/ \^0055FF(\d+)\^000000 \(\^00bb00Job\^000000\)$/.exec(text))) {
+    return `等级要求：^0055FF${m[1]}^000000 (^bb0000基本^000000) / ^0055FF${m[2]}^000000 (^00bb00职业^000000)`;
+  }
+  if ((m = /^You need \^0055FF(\d+)\^000000 more (base|job) levels? to continue\.$/.exec(text))) {
+    return `还需要 ^0055FF${m[1]}^000000 级${m[2] === 'base' ? '基本' : '职业'}等级才能继续。`;
+  }
+  if ((m = /^Please remove your (.+?) before proceeding\.$/.exec(text))) {
+    const mount = { Peco: '大嘴鸟', Falcon: '猎鹰', Cart: '手推车', Riding: '坐骑' }[m[1]] || m[1];
+    return `继续之前请先解除你的${mount}。`;
+  }
+  if ((m = /^Last Warp \^777777\[(.+?)\]\^000000$/.exec(text))) {
+    return `上次传送 ^777777[${roNpcPlace(m[1])}]^000000`;
+  }
+  if ((m = /^Warpe?r > (.+)$/.exec(text))) {
+    return `传送员 > ${roNpcPlace(m[1])}`;
+  }
+  const place = roNpcPlace(text);
+  if (place !== text) return place;
+  return null;
+}
+
 function roNPC(text, charName) {
   if (typeof text !== 'string') return text;
   if (Object.hasOwn(roZH.npc, text)) return roZH.npc[text];
@@ -16,6 +74,8 @@ function roNPC(text, charName) {
   }
   const match = /^I am ([^<>\r\n]{1,24})!$/u.exec(text);
   if (match) return roZH.npc['I am {character_name}!'].replace('{character_name}', () => match[1]);
+  const dyn = roCommonNpcDynamic(text);
+  if (dyn !== null) return dyn;
   return text;
 }
 

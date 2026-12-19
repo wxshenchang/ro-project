@@ -130,5 +130,17 @@ assert.equal(roLabel('No companion is summoned right now.'),'当前没有已召�
 assert.equal(roLabel('Stylist'),'造型师');
 assert.equal(roLabel('UI Scale'),'界面缩放');
 assert.equal(roLabel('Database'),'资料库');
+// common-npcs（治疗师/造型师/转职大师/传送员）名牌、静态菜单与动态句式回归
+assert.equal(roZH.nameplates['Healer'],'治疗师');
+assert.equal(roZH.nameplates['Job Master'],'转职大师');
+assert.equal(roZH.nameplates['Warper'],'传送员');
+assert.equal(roNPC('Healing costs 5,000 Zeny.'),'治疗需要 5,000 赞尼。');
+assert.equal(roNPC('This is style #12.'),'当前为第 12 号样式。');
+assert.equal(roNPC('~ Next (^0055FF3^000000)'),'~ 下一个 (^0055FF3^000000)');
+assert.equal(roNPC('Do you want to change into ^0055FFKnight^000000 class?'),'确定要转职为 ^0055FF骑士^000000 吗？');
+assert.equal(roNPC('~ Change into ^0055FFKnight^000000 class'),'~ 转职为 ^0055FF骑士^000000');
+assert.equal(roNPC('Last Warp ^777777[Prontera Field 8]^000000'),'上次传送 ^777777[普隆德拉郊外 8]^000000');
+assert.equal(roNPC('Warper > Payon Dungeon 1'),'传送员 > 斐扬洞穴 1');
+assert.equal(roNPC('~ Dungeons'),'~ 地下城 / 迷宫');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
