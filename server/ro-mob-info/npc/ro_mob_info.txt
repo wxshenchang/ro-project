@@ -1,0 +1,7 @@
+// The mod config layer does not support battle_conf.txt. Apply at map startup.
+-	script	RO_MobInfo	-1,{
+OnInit:
+	setbattleflag "show_mob_info", 5;
+	debugmes "[ro-mob-info] show_mob_info=" + getbattleflag("show_mob_info");
+	end;
+}

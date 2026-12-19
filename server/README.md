@@ -36,6 +36,6 @@ python3 tools/solo_quests.py "$SOURCE" runtime/build/ro-solo-quests
 
 ## 怪物等级与血量
 
-独立模组 `server/ro-mob-info` 只提供战斗配置 `show_mob_info: 5`（等级 4 加当前／最大 HP 1）。不依赖任务减负或中文词库，无需重建客户端。RO-00 用 `./tools/stack mod-check "$PWD/server/ro-mob-info"` 校验，停服后将整个目录放入 `runtime/world/state/mods/`，在模组列表启用 `ro-mob-info` 并启动世界。关闭后重启即撤销本层配置。
+独立模组 `server/ro-mob-info` 通过地图服 OnInit 脚本设置 `show_mob_info: 5`（等级 4 加当前／最大 HP 1）。不依赖任务减负或中文词库，无需重建客户端。RO-00 用 `./tools/stack mod-check "$PWD/server/ro-mob-info"` 校验，停服后将整个目录放入 `runtime/world/state/mods/`，在模组列表启用 `ro-mob-info` 并启动世界。关闭后重启即撤销本层配置。
 
-验收时检查地图容器内 `/rathena/conf/import/battle_conf.txt` 只有一条生效的 `show_mob_info: 5`，并检查普通魔物的名牌。不要编辑自动生成的战斗配置，也不要在高级配置或其他 Mod 中重复覆盖这个键。
+验收时检查地图服启动日志回读 `[ro-mob-info] show_mob_info=5`，并检查普通魔物的名牌。当前版本的 Mod 配置层不接受 battle_conf.txt。不要编辑自动生成的战斗配置，也不要在高级配置或其他 Mod 中重复覆盖这个键。
