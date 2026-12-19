@@ -34,7 +34,10 @@
     "Port Malaya": "马拉亚港",
     "Eclage": "艾可拉珠",
     "Criatura Academy": "克里图拉学院",
-    "Eden Group": "乐园团"
+    "Eden Group": "乐园团",
+    "Glast Heim": "克雷斯特汉姆",
+    "Schwarzwald": "秀发兹发德",
+    "Rune-Midgart": "卢恩·米德加尔特"
   },
   "classes": {
     "Novice": "初心者",
@@ -78,7 +81,9 @@
     "Ninja": "忍者",
     "Gunslinger": "神枪手",
     "Super Novice": "超级初心者",
-    "Summoner": "喵族召唤师"
+    "Summoner": "喵族召唤师",
+    "Assassin Cross": "十字刺客",
+    "High Priest": "神官"
   },
   "items_and_materials": {
     "Red Potion": "红色药水",
@@ -127,6 +132,16 @@
     "Quest Window": "任务窗口",
     "Vending": "露天商店",
     "Lauda Ramus": "折枝赞颂",
-    "Lauda Agnus": "羔羊歌颂"
+    "Lauda Agnus": "羔羊歌颂",
+    "Doram": "喵族"
+  },
+  "monsters": {
+    "Thara Frog": "达拉蛙",
+    "Deviruchi": "小恶魔",
+    "Sohee": "鬼女",
+    "Phreeoni": "皮里恩",
+    "Fabre": "绿棉虫",
+    "Drops": "土波利",
+    "Wickebine": "维克拜恩"
   }
 }
