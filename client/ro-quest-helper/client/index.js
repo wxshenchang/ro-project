@@ -624,11 +624,13 @@ export default function init(parameters, api) {
 
     const checkAvailBatch = async (candidates) => {
         if (availChecking || !inGame) return;
-        const unchecked = candidates.filter((q) => !availStatus.has(q.id)).slice(0, 40);
+        // Keep batch <= 12 IDs so "@roquest <req> avail <csv>" stays well under RO's chat packet limit
+        const unchecked = candidates.filter((q) => !availStatus.has(q.id)).slice(0, 12);
         if (!unchecked.length) return;
         availChecking = true;
+        const ids = unchecked.map((q) => q.id);
+        let changed = false;
         try {
-            const ids = unchecked.map((q) => q.id);
             const reply = await api.server.request('roquest', `avail ${ids.join(',')}`);
             const str = String(reply || '');
             if (str.startsWith('ok:')) {
@@ -636,14 +638,20 @@ export default function init(parameters, api) {
                     str.slice(3).split(',').map((s) => Number(s)).filter((n) => n > 0)
                 );
                 for (const id of ids) {
-                    availStatus.set(id, openSet.has(id));
+                    const isOpen = openSet.has(id);
+                    availStatus.set(id, isOpen);
+                    if (!isOpen) changed = true;
                 }
+            } else {
+                // Mark as checked (keep visible) so we never spin in a retry loop
+                for (const id of ids) availStatus.set(id, true);
             }
         } catch {
-            // Leave unchecked on transient timeout; user can still see level-matched candidates
+            // Mark as checked (keep visible) so transient errors never cause an infinite loop
+            for (const id of ids) availStatus.set(id, true);
         } finally {
             availChecking = false;
-            if (panelOpen && activeTab === 'avail') render();
+            if (changed && panelOpen && activeTab === 'avail') render();
         }
     };
 
@@ -937,13 +945,14 @@ export default function init(parameters, api) {
 
             const allAvail = typeof bridge.availableQuests === 'function' ? bridge.availableQuests() : [];
             const candidates = filterAvailableQuests(allAvail, quests, playerLv, availCat, filterText, curMap, availStatus);
-            const uncheckedCount = candidates.slice(0, 40).filter((q) => !availStatus.has(q.id)).length;
-            if (uncheckedCount > 0 && !availChecking) {
-                checkAvailBatch(candidates);
+            const visible = candidates.slice(0, 25);
+            const hasUnchecked = visible.some((q) => !availStatus.has(q.id));
+            if (hasUnchecked && !availChecking) {
+                // Defer to next tick so render() is never called re-entrantly
+                window.setTimeout(() => checkAvailBatch(visible), 0);
             }
 
             const catNames = { 1: '新手学院', 2: '乐园团', 3: '主线', 4: '支线' };
-            const visible = candidates.slice(0, 35);
             if (!visible.length) {
                 const empty = document.createElement('div');
                 empty.className = 'empty';
@@ -1022,7 +1031,7 @@ export default function init(parameters, api) {
 
             const tip = document.createElement('div');
             tip.className = 'foot-tip';
-            const moreText = candidates.length > 35 ? `（共 ${candidates.length} 个匹配，仅展示最贴近等级的前 35 个）` : '';
+            const moreText = candidates.length > 25 ? `（共 ${candidates.length} 个匹配，仅展示最贴近等级的前 25 个）` : '';
             tip.textContent = `已自动过滤你正在进行或已完成的任务${moreText}。部分主线可能需要先完成前置章节。`;
             footEl.append(tip);
         } else {
@@ -1100,7 +1109,13 @@ export default function init(parameters, api) {
     $('tabQuests').addEventListener('click', () => { activeTab = 'quests'; render(); });
     $('tabAvail').addEventListener('click', () => { activeTab = 'avail'; render(); });
     $('tabClean').addEventListener('click', () => { activeTab = 'clean'; render(); });
-    $('searchInput').addEventListener('input', (e) => { filterText = e.target.value; render(); });
+    let searchTimer = null;
+    $('searchInput').addEventListener('input', (e) => {
+        filterText = e.target.value;
+        if (searchTimer) window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(() => { searchTimer = null; render(); }, 120);
+    });
+    api.cleanup(() => { if (searchTimer) window.clearTimeout(searchTimer); });
 
     // Draggable header
     let drag = null;
@@ -1148,10 +1163,10 @@ export default function init(parameters, api) {
         setPanelOpen(false);
     });
 
-    // Lightweight periodic refresh while open (or every 3s for launcher badge)
+    // Lightweight periodic refresh while open (skip 'avail' tab so scrolling stays smooth)
     const timer = window.setInterval(() => {
         if (!inGame) return;
-        if (panelOpen && !pendingConfirm) render();
+        if (panelOpen && !pendingConfirm && activeTab !== 'avail') render();
         else {
             const activeCount = bridge.activeQuests().filter((q) => q.active !== 0).length;
             $('launcherCount').textContent = String(activeCount);

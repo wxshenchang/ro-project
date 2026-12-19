@@ -457,6 +457,7 @@ function roQuestCreateBridge(deps) {
   const safeGetComp = (name) => {
     try { return UIManager?.getComponent?.(name) || null; } catch { return null; }
   };
+  let cachedAvail = null;
 
   return Object.freeze({
     currentMap() {
@@ -466,8 +467,9 @@ function roQuestCreateBridge(deps) {
       return Number(Session?.Entity?.clevel || 1);
     },
     availableQuests() {
+      if (cachedAvail) return cachedAvail;
       const list = roZH.questGuide?.av || [];
-      return list.map(([id, npcName, map, x, y, minLv, maxLv, cat]) => {
+      cachedAvail = list.map(([id, npcName, map, x, y, minLv, maxLv, cat]) => {
         const zh = roZH.quests?.[String(id)];
         return {
           id,
@@ -485,6 +487,7 @@ function roQuestCreateBridge(deps) {
           cat: Number(cat || 4),
         };
       });
+      return cachedAvail;
     },
     inventoryCounts() {
       const inv = safeGetComp('Inventory');
