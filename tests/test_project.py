@@ -98,5 +98,21 @@ assert.equal(
 );
 assert.equal(roZH.nameplates['Captain of the Guard'],'卫队长');
 assert.equal(roNPC('Master Varmundt is not detected within the network.'),'网络范围内未检测到霸肋门德大人。');
+// 第 1～8 批全量复核回归：魔物逐字母乱译修复、技能/地图空格清理、物品官译修复与署名统一
+assert.equal(roZH.monsters['2415'],'骑士领主赛依连');
+assert.equal(roZH.monsters['2416'],'十字刺客艾勒梅斯');
+assert.equal(roZH.monsters['2916'],'大本钟');
+assert.equal(roZH.monsters['3074'],'时间支配者');
+assert.equal(roZH.skills['158'],'穿刺攻击');
+assert.equal(roZH.skills['5338'],'全面保护');
+assert.equal(roZH.skills['5405'],'午夜警戒');
+assert.equal(roZH.maps['harboro2'],'地下水道');
+assert.equal(roZH.maps['lasa_in01'],'拉萨尼亚室内');
+assert.equal(roZH.items['1191'],'海鹰召唤者');
+assert.equal(roZH.items['2239'],'单眼眼镜');
+assert.equal(roZH.items['16007'],'雷神之锤');
+assert.equal(roZH.items['11520'],'穆拉柑橘');
+assert.equal(roZH.nameplates['Miriam'],'米莉安');
+assert.equal(roZH.nameplates['Charleston 1'],'查尔斯顿1号');
 """
         subprocess.run(['node','-'],input=code,text=True,check=True)
