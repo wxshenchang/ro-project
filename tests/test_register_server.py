@@ -164,8 +164,12 @@ class RegisterServerTests(unittest.TestCase):
             self.assertTrue(payload['ok'])
             self.assertEqual(payload['accounts'][0]['cash_points'], 100)
 
-        # Parameter validation rejects delta=0 and invalid account_id
+        # Parameter validation rejects delta=0, invalid account_id, and invalid set_gm group
         st1, p1 = cash_svc.adjust({'account_id': 1, 'delta': 100})
         self.assertEqual(st1, 400)
         st2, p2 = cash_svc.adjust({'account_id': 2000001, 'delta': 0})
         self.assertEqual(st2, 400)
+        st3, p3 = cash_svc.adjust({'action': 'set_gm', 'account_id': 2000000, 'group_id': 0})
+        self.assertEqual(st3, 400)
+        st4, p4 = cash_svc.adjust({'action': 'set_gm', 'account_id': 2000001, 'group_id': 50})
+        self.assertEqual(st4, 400)

@@ -581,6 +581,26 @@ class CashPointsAdminService:
     def adjust(self, body: dict) -> tuple[int, dict]:
         if not isinstance(body, dict):
             return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '请求体无效。'}
+        if body.get('action') == 'set_gm':
+            try:
+                account_id = int(body.get('account_id'))
+                group_id = int(body.get('group_id'))
+            except (TypeError, ValueError):
+                return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '账号 ID 和权限组必须为整数。'}
+            if account_id <= 2000000:
+                return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '内置默认管理员账号（ragnarok）不允许在此修改权限。'}
+            if group_id not in (0, 99):
+                return HTTPStatus.BAD_REQUEST, {'ok': False, 'error': '权限组仅支持 0（普通玩家）或 99（管理员 GM）。'}
+            with self._lock:
+                try:
+                    chk = self._run_sql(f"SELECT userid FROM login WHERE account_id = {account_id} LIMIT 1;").strip()
+                    if not chk:
+                        return HTTPStatus.NOT_FOUND, {'ok': False, 'error': f'账号 ID {account_id} 不存在。'}
+                    self._run_sql(f"UPDATE login SET group_id = {group_id} WHERE account_id = {account_id};")
+                except Exception as exc:
+                    return HTTPStatus.SERVICE_UNAVAILABLE, {'ok': False, 'error': f'修改 GM 权限失败：{exc}'}
+            role_label = '管理员 GM（group 99）' if group_id == 99 else '普通玩家（group 0）'
+            return HTTPStatus.OK, {'ok': True, 'message': f'已将账号 {chk} 设为 {role_label}，该账号重新登录游戏后立即生效。'}
         try:
             account_id = int(body.get('account_id'))
             delta = int(body.get('delta'))
