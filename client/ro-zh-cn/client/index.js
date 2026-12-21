@@ -586,6 +586,62 @@ export default function initialize(parameters, api) {
             state.styles.add(style);
         }
 
+        if (/^NpcStore/i.test(name)) {
+            const npcStoreStyle = document.createElement('style');
+            npcStoreStyle.textContent = `
+                /* 商品名称、数量、价格改为弹性行布局，任意位数都不再互相覆盖 */
+                #NpcStore .content .item:has(> .amountStock) {
+                    display: flex !important; align-items: center !important; gap: 3px;
+                    padding-left: 4px !important; padding-right: 16px !important;
+                    height: 32px !important; padding-top: 0 !important;
+                }
+                #NpcStore .content .item:has(> .amountStock) > .icon { position: static !important; flex: 0 0 24px; width: 24px !important; height: 24px !important; margin: 0; }
+                #NpcStore .content .item:has(> .amountStock) > .amountStock { position: static !important; flex: 0 0 auto; right: auto !important; text-align: right; }
+                #NpcStore .content .item:has(> .amountStock) > .name { position: static !important; flex: 1 1 auto; min-width: 0; width: auto !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                #NpcStore .content .item:has(> .amountStock) > .price { position: static !important; flex: 0 0 auto; text-align: right; white-space: nowrap; }
+                #NpcStore .content .item:has(> .amountStock) > .unity { position: static !important; flex: 0 0 10px; width: 10px !important; }
+            `;
+            root.append(npcStoreStyle);
+            state.styles.add(npcStoreStyle);
+        }
+
+        if (/^CashShop/i.test(name)) {
+            const cashShopStyle = document.createElement('style');
+            cashShopStyle.textContent = `
+                /* 长道具名限制两行并裁切，避免挤到下方数量/价格 */
+                #CashShop .item-desc-top { height: 20px !important; line-height: 10px !important; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
+                #CashShop .panel-content .panel-items .item .top-con { height: 24px !important; line-height: 12px !important; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; padding-top: 1px !important; padding-bottom: 1px !important; }
+            `;
+            root.append(cashShopStyle);
+            state.styles.add(cashShopStyle);
+        }
+
+        if (/^SkillList/i.test(name)) {
+            const skillListStyle = document.createElement('style');
+            skillListStyle.textContent = `
+                #SkillListV2 .btn.apply, #SkillListV2 .btn.reset { position: relative; }
+                #SkillListV2 .btn.apply::after, #SkillListV2 .btn.reset::after {
+                    content: attr(data-ro-label); position: absolute; inset: 0; display: grid; place-items: center;
+                    font: 10px "Microsoft YaHei", sans-serif; color: #1c2b44; pointer-events: none;
+                    text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff;
+                }
+            `;
+            root.append(skillListStyle);
+            state.styles.add(skillListStyle);
+            const tag = () => {
+                const a = root.querySelector('#SkillListV2 .btn.apply');
+                const r = root.querySelector('#SkillListV2 .btn.reset');
+                if (a) a.setAttribute('data-ro-label', '应用');
+                if (r) r.setAttribute('data-ro-label', '重置');
+            };
+            tag();
+            if (state.observer) {
+                const mo = new MutationObserver(tag);
+                mo.observe(root, { childList: true, subtree: true });
+                state.listeners.push(() => mo.disconnect());
+            }
+        }
+
         if (name === 'ragnarok-controls') {
             const ctrlStyle = document.createElement('style');
             ctrlStyle.textContent = 'dialog .footer{position:sticky!important;bottom:-20px!important;background:inherit!important;padding:10px 0 8px!important;border-top:1px solid rgba(138,121,90,0.35)!important;z-index:2!important;}';

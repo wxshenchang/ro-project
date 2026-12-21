@@ -55,6 +55,7 @@ def catalogs():
         data['questGuide']={'q':{},'qi':{}}
     for key,rel,default in (
         ('skillDescs','skills/desc-zh-CN.json',{}),
+        ('skillTypes','skills/types.json',{}),
         ('itemDescLines','items/desc-lines-zh-CN.json',{}),
         ('npcTemplates','dynamic_templates.json',[]),
         ('signboards','signboards.json',{}),
@@ -93,7 +94,11 @@ def patch(source,data):
         'fpslimit:-1,performanceMode:':'fpslimit:60,performanceMode:',
         'identifiedDisplayName:displayText(el),':'identifiedDisplayName:roZH.items[a]??displayText(el),',
         'SkillName:userStringDecoder.decode(tl,userCharpage),':'SkillName:roZH.skills[a]??userStringDecoder.decode(tl,userCharpage),',
+        'al.addEventListener("click",()=>skillLevelSelectUp(0,tl))':
+        'al.addEventListener("click",()=>{const n=sl.querySelector(".name");if(n)n.click()})',
         'static getSkillName(a){return ':'static getSkillName(a){if(roZH.skills[a])return roZH.skills[a];return ',
+        '<td class="selectable type"><div class="consume">Passive</div></td>':
+        '<td class="selectable type"><div class="consume">${(roZH.skillTypes&&Object.hasOwn(roZH.skillTypes,a))?(roZH.skillTypes[a]?\'主动\':\'被动\'):\'\'}</div></td>',
         'static getSkillDescription(a){return ModSkillDescription[a]||SkillDescription[a]||"..."}':
         'static getSkillDescription(a){return ModSkillDescription[a]||(roZH.skillDescs&&roZH.skillDescs[a])||SkillDescription[a]||"..."}',
         'static getMonsterName(a){return ':'static getMonsterName(a){if(roZH.monsters[a])return roZH.monsters[a];return ',
