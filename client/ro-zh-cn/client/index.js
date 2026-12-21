@@ -586,6 +586,16 @@ export default function initialize(parameters, api) {
             state.styles.add(style);
         }
 
+        if (/^NpcBox$/i.test(name)) {
+            const npcBoxStyle = document.createElement('style');
+            npcBoxStyle.textContent = `
+                /* 将旧式 <font size=N> 拉回正常字号，避免 NpcBox 对话框文字巨大化 */
+                font[size] { font-size: 1em !important; line-height: 1.4 !important; }
+            `;
+            root.append(npcBoxStyle);
+            state.styles.add(npcBoxStyle);
+        }
+
         if (/^NpcStore/i.test(name)) {
             const npcStoreStyle = document.createElement('style');
             npcStoreStyle.textContent = `
