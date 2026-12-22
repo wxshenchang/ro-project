@@ -607,13 +607,13 @@ export default function initialize(parameters, api) {
 `;
         }
         if (/^BasicInfo/i.test(name)) {
-            const companionBtn = root.querySelector('#companion');
-            if (companionBtn) {
-                companionBtn.style.setProperty('background-image', `url("data:image/png;base64,${RO_COMPANION_ICON}")`, 'important');
-                companionBtn.style.setProperty('background-size', '32px 34px', 'important');
-                companionBtn.style.setProperty('background-position', 'center', 'important');
-                companionBtn.style.setProperty('background-repeat', 'no-repeat', 'important');
+            let companionStyle = root.querySelector('style[data-id="zh-companion-icon"]');
+            if (!companionStyle) {
+                companionStyle = document.createElement('style');
+                companionStyle.dataset.id = 'zh-companion-icon';
+                root.appendChild(companionStyle);
             }
+            companionStyle.textContent = `#companion { background-image: url("data:image/png;base64,${RO_COMPANION_ICON}") !important; background-size: 32px 34px !important; background-position: center !important; background-repeat: no-repeat !important; }`;
         }
         if (name === 'ragnarok-controls' || name === 'ragnarok-mobile') {
             let buttonStyle = root.querySelector('style[data-id="zh-float-buttons"]');
