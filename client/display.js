@@ -77,6 +77,8 @@ function roNpcPlace(raw) {
 function roCommonNpcDynamic(text) {
   let m;
   if ((m = /^Healing costs ([\d,]+) Zeny\.$/.exec(text))) return `治疗需要 ${m[1]} 赞尼。`;
+  if ((m = /^My fee is (.+?)\.$/.exec(text))) return `费用是 ${m[1].replace(/\bzeny\b/i, '赞尼')}。`;
+  if ((m = /^A (.+?)\? Let me see who's free\.\.\.$/.exec(text))) return `${roNpcLookup(m[1]) ?? m[1]}？我看看谁有空……`;
   if ((m = /^This is style #(\d+)\.$/.exec(text))) return `当前为第 ${m[1]} 号样式。`;
   if ((m = /^~ Next \(\^0055FF(\d+)\^000000\)$/.exec(text))) return `~ 下一个 (^0055FF${m[1]}^000000)`;
   if ((m = /^~ Previous \(\^0055FF(\d+)\^000000\)$/.exec(text))) return `~ 上一个 (^0055FF${m[1]}^000000)`;

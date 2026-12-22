@@ -20,6 +20,8 @@ OnTimer1500:
 		movenpc "Job Master", 152, 182, 4;
 	if (getnpcid(0, "Stylist#custom_stylist") > 0)
 		movenpc "Stylist#custom_stylist", 158, 182, 4;
+	if (getnpcid(0, "Companion Recruiter#prt") > 0)
+		movenpc "Companion Recruiter#prt", 160, 187, 4;
 	end;
 }
 

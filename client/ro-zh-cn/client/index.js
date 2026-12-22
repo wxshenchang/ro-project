@@ -569,6 +569,15 @@ export default function initialize(parameters, api) {
 
         states.set(host, state);
         if (root.querySelector("#WinLogin")) localizeLogin(root);
+        if (name === 'NpcMenu') {
+            for (const [sel, text] of [['.btn.ok', '确定'], ['.btn.cancel', '取消']]) {
+                const btn = root.querySelector(sel);
+                if (!btn) continue;
+                btn.textContent = text;
+                btn.setAttribute('aria-label', text);
+                btn.title = text;
+            }
+        }
         if (name === 'ragnarok-controls' || name === 'ragnarok-mobile') {
             let buttonStyle = root.querySelector('style[data-id="zh-float-buttons"]');
             if (!buttonStyle) {
