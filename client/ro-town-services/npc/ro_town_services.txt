@@ -273,10 +273,6 @@ prontera,153,185,4	script	四转导师#ro	4_F_VALKYRIE,{
 		case 4070: case 4077: .@next = 4262; break;
 		case 4071: case 4078: .@next = 4259; break;
 		case 4072: case 4079: .@next = 4260; break;
-		case 4080: case 4081: .@next = 4252; break;
-		case 4082: case 4083: .@next = 4258; break;
-		case 4084: case 4085: .@next = 4257; break;
-		case 4086: case 4087: .@next = 4253; break;
 		case 4239: .@next = 4302; break;
 		case 4240: .@next = 4303; break;
 		case 4211: .@next = 4304; break;

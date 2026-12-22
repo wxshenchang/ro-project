@@ -1,5 +1,5 @@
 """Build a pinned, reproducible roBrowser UI overlay. Does not alter source GRFs."""
-import argparse, gzip, hashlib, json, os, re, shutil, subprocess, tempfile
+import argparse, datetime, gzip, hashlib, json, os, re, shutil, subprocess, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORLD = ROOT/'runtime/world'
@@ -153,7 +153,10 @@ def patch(source,data):
     text=text.replace('el?.type?"active":"passive"','roSkillActive(el)?"active":"passive"')
     text=text.replace('${a.type?`Sp : <span class="spcost">${a.spcost}</span>`:"Passive"}',
                       '${roSkillActive(a)?`Sp : <span class="spcost">${a.spcost}</span>`:"被动"}')
-    return ('const roZH='+json.dumps(data,ensure_ascii=False,separators=(',',':'))+';\n'
+    now=datetime.datetime.now().astimezone()
+    build={'version':now.strftime('%Y%m%d.%H%M'),'updated':now.strftime('%Y-%m-%d %H:%M')}
+    return ('const roZH='+json.dumps(data,ensure_ascii=False,separators=(',',':'))+';'
+            +'window.__RO_BUILD__='+json.dumps(build,ensure_ascii=False,separators=(',',':'))+';\n'
             +(ROOT/'client/display.js').read_text()+'\n'+text).encode()
 
 def atomic(path,body):

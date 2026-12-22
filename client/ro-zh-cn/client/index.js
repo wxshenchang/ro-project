@@ -569,6 +569,17 @@ export default function initialize(parameters, api) {
 
         states.set(host, state);
         if (root.querySelector("#WinLogin")) localizeLogin(root);
+        if (name === 'ragnarok-controls' || name === 'ragnarok-mobile') {
+            let buttonStyle = root.querySelector('style[data-id="zh-float-buttons"]');
+            if (!buttonStyle) {
+                buttonStyle = document.createElement('style');
+                buttonStyle.dataset.id = 'zh-float-buttons';
+                root.appendChild(buttonStyle);
+            }
+            buttonStyle.textContent = name === 'ragnarok-controls'
+                ? '#open{min-height:44px!important;padding:8px 12px!important;font-size:14px!important;opacity:1!important;}'
+                : '#displayButton{min-height:44px!important;min-width:44px!important;padding:9px!important;font-size:14px!important;line-height:24px!important;opacity:1!important;background:#f7f0df!important;color:#312a1d!important;border:1px solid #b4a27e!important;border-radius:6px!important;box-sizing:border-box!important;}';
+        }
         if (/^Char(Create|Select)/i.test(name)) labelCharacterControls(root,state);
         if (/^CharCreate/i.test(name)) {
             const nameInput = root.querySelector('#char_name');

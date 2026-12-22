@@ -93,10 +93,36 @@ export function localizeLogin(root) {
   color: #666666;
   opacity: 1;
 }
+#ro-build-info {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, .55);
+  color: #ffffff;
+  font: 12px/1.4 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
 `;
 
   const win = root.querySelector('#WinLogin');
-  if (win) win.lang = 'zh-CN';
+  if (win) {
+    win.lang = 'zh-CN';
+    let info = root.querySelector('#ro-build-info');
+    if (!info) {
+      info = doc.createElement('div');
+      info.id = 'ro-build-info';
+      root.appendChild(info);
+    }
+    const build = (typeof window !== 'undefined' && window.__RO_BUILD__) || null;
+    info.textContent = build && build.version
+      ? `版本 ${build.version} · 更新 ${build.updated || ''}`
+      : '版本 开发版';
+  }
 
   const user = root.querySelector('#user');
   if (user) {
