@@ -1,4 +1,5 @@
 import { localizeLogin } from "./login.js";
+const RO_COMPANION_ICON = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAiCAYAAAA+stv/AAAD5ElEQVR42sWXX0xbVRzHP+fe29uW0lJoWXEsDMRFZboQl+1FhxFNNCZO9yA+mTi3yR4Wo4mLM/HNmZhohkumzqgv6oPxxX/RhKe5B2IGiS6IJmaaEQVGLZSWFkov957jQymjlLYUU3aS83B/53fO7/v7nt/53d9PKJQC+PibebZjHH8yUPBtrP145djemhp/55PfimTGes9b9+yviXEhNNYynWfC2A7PAZSSDLz1LJPXfi5gwqi15+t4KLJjlFJdWkgyFx1nfnYKx7aqNqW73DSEW2mKdGB664vWm8PNpQFk0nP88+cIvecGCPU+Bb7gylvZ7H0D6VmiP3zJ5TOv0rG3B9Pj21B3QwBz0+M8cuE93Iee4ca8g53IVhlwoOt+Gg/30+M4jJ77gEj7PRvqahsJk7OThHqPkEgsYy87IGXJ6VKShxt1DocNgroCKVGOxLYcEgmLlsf7SM5MlARbxIB0ljH99TjCxLGXynqqCXi3K8A+f+6YflvR/+s8E0sOAI4tkLqJlLL0GSWfjVRlPUdKDgSMVeMAAUPwXKtnnV756zJKP1wJ0im7eZdbFMncmlqzT+TOKcdimdSR21xiPrrDzdE2Hym70MBXUwuFuqitMnDTE5cm6Al78RmC4fgSxzsauNtv8uLVGIllydO76qk3BIPTi4zNWwWJp4L9MgCkBEfmAq07wr6gOydWcDm2yPNXbpCVudM/vDZXwgkBUvw/Bg6EvKvG85FvOZKsbW8q9Za95coAJF6t2IM6XeQY2gwApW0tCKWSKOkwEksRzRR6ezBcx0t3hWj1aCjpYCDpjdTxRGs9DQYo6axOWeEVVHyGacvhxNB1+jqa8Bkag5NJNCE4sruRzw61MxxLc1udye3+3DWdvDPMC0PjTCxYKwwYWw1CtUpzPGNx8ffpguXRmTTnTYNTXRHuj9yMkYBL5+gdId74ZXIFgKpNHkBJElmLoWhxLWlqYo3eFvOAQFXMhAAj0STRjEXEa67Kvr4ey+0VWu6cagBougsrlcYQDroucJbLg0hnJScu/UFfZzM+l87g33HG4gsrRYmGho2madUxEGxu499L3xK87zGSsRS27ZTNaPGMxcWxyTX1gEB36QSb/Ux8/znBHburA9DU0s6Pp0/Te96kZf+DCLcPVUVJJIRALaWIDX3HT2fP0nnvQ9UBcNcFaNtzkOHX3yQVP7X1mjC0k/auBzBMT/VB6PEF2dnZDZ3dNa2TjXzHks0u8v7AyZoae/nMp8UA8h3KhS9STP11Ned1Dcdrxzo3vgKP18/bH42y3UPku+N8o3DLAKzvWGo9YjOxSv+CW8TAdo//AL1ByIioAfdqAAAAAElFTkSuQmCC';
 // Ragnarok Offline v1.8.8 (roBrowserLegacy) 简体中文界面翻译插件（客户端 API v1）
 import strings from './strings.js';
 
@@ -577,6 +578,42 @@ export default function initialize(parameters, api) {
                 btn.setAttribute('aria-label', text);
                 btn.title = text;
             }
+            let npcMenuStyle = root.querySelector('style[data-id="zh-npcmenu-buttons"]');
+            if (!npcMenuStyle) {
+                npcMenuStyle = document.createElement('style');
+                npcMenuStyle.dataset.id = 'zh-npcmenu-buttons';
+                root.appendChild(npcMenuStyle);
+            }
+            npcMenuStyle.textContent = `
+#NpcMenu .btn.ok, #NpcMenu .btn.cancel {
+  background-image: none !important;
+  background-color: #f2ede0 !important;
+  border: 1px solid #8a795a !important;
+  border-radius: 5px !important;
+  color: #2c251b !important;
+  font: 600 12px "Microsoft YaHei", "PingFang SC", sans-serif !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  padding: 0 8px !important;
+  min-width: 56px !important;
+  width: auto !important;
+  height: 24px !important;
+  line-height: 24px !important;
+}
+#NpcMenu .btn.ok { right: 68px !important; }
+#NpcMenu .btn.cancel { right: 4px !important; }
+`;
+        }
+        if (/^BasicInfo/i.test(name)) {
+            const companionBtn = root.querySelector('#companion');
+            if (companionBtn) {
+                companionBtn.style.setProperty('background-image', `url("data:image/png;base64,${RO_COMPANION_ICON}")`, 'important');
+                companionBtn.style.setProperty('background-size', '32px 34px', 'important');
+                companionBtn.style.setProperty('background-position', 'center', 'important');
+                companionBtn.style.setProperty('background-repeat', 'no-repeat', 'important');
+            }
         }
         if (name === 'ragnarok-controls' || name === 'ragnarok-mobile') {
             let buttonStyle = root.querySelector('style[data-id="zh-float-buttons"]');
@@ -587,7 +624,11 @@ export default function initialize(parameters, api) {
             }
             buttonStyle.textContent = name === 'ragnarok-controls'
                 ? '#open{min-height:44px!important;padding:8px 12px!important;font-size:14px!important;opacity:1!important;}'
-                : '#displayButton{min-height:44px!important;min-width:44px!important;padding:9px!important;font-size:14px!important;line-height:24px!important;opacity:1!important;background:#f7f0df!important;color:#312a1d!important;border:1px solid #b4a27e!important;border-radius:6px!important;box-sizing:border-box!important;}';
+                : '#displayButton{position:fixed!important;top:calc(env(safe-area-inset-top) + 206px)!important;bottom:auto!important;right:calc(env(safe-area-inset-right) + 145px)!important;left:auto!important;min-height:44px!important;min-width:44px!important;padding:9px!important;font-size:14px!important;line-height:24px!important;opacity:1!important;background:#f7f0df!important;color:#312a1d!important;border:1px solid #b4a27e!important;border-radius:6px!important;box-sizing:border-box!important;}';
+            if (name === 'ragnarok-controls') {
+                host.style.setProperty('top', 'calc(env(safe-area-inset-top) + 156px)', 'important');
+                host.style.setProperty('right', 'calc(env(safe-area-inset-right) + 145px)', 'important');
+            }
         }
         if (/^Char(Create|Select)/i.test(name)) labelCharacterControls(root,state);
         if (/^CharCreate/i.test(name)) {
