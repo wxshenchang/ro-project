@@ -614,6 +614,20 @@ export default function initialize(parameters, api) {
                 root.appendChild(companionStyle);
             }
             companionStyle.textContent = `#companion { background-image: url("data:image/png;base64,${RO_COMPANION_ICON}") !important; background-size: 32px 34px !important; background-position: center !important; background-repeat: no-repeat !important; }`;
+            const companionBtn = root.querySelector('#companion');
+            if (companionBtn) {
+                const iconUrl = `url("data:image/png;base64,${RO_COMPANION_ICON}")`;
+                const keepCompanionIcon = () => {
+                    companionBtn.style.setProperty('background-image', iconUrl, 'important');
+                    companionBtn.style.setProperty('background-size', '32px 34px', 'important');
+                    companionBtn.style.setProperty('background-position', 'center', 'important');
+                    companionBtn.style.setProperty('background-repeat', 'no-repeat', 'important');
+                };
+                keepCompanionIcon();
+                for (const ev of ['mouseover', 'mouseout', 'mouseenter', 'mouseleave', 'mousedown', 'mouseup', 'mousemove']) {
+                    companionBtn.addEventListener(ev, keepCompanionIcon);
+                }
+            }
         }
         if (name === 'ragnarok-controls' || name === 'ragnarok-mobile') {
             let buttonStyle = root.querySelector('style[data-id="zh-float-buttons"]');
