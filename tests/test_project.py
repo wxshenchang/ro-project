@@ -68,7 +68,7 @@ assert.equal(roZH.nameplates['Pet Enthusiast'],'宠物爱好者');
 // 第五批全量地图、技能与魔物名称回归
 assert.equal(roZH.maps['hugel'],'田园小镇毁葛');
 assert.equal(roZH.maps['xmas'],'雪之村姜饼城');
-assert.equal(roZH.skills['526'],'投掷赞尼');
+assert.equal(roZH.skills['526'],'投掷金钱');
 assert.equal(roZH.monsters['1039'],'巴风特');
 // 第六批全量物品与常用公共 NPC 回归
 assert.equal(roZH.items['4001'],'波利卡片');
@@ -94,8 +94,8 @@ assert.equal(roZH.monsters['2416'],'暗●刺客');
 assert.equal(roZH.monsters['2916'],'大古钟');
 assert.equal(roZH.monsters['3074'],'时间管理人');
 assert.equal(roZH.skills['158'],'穿刺攻击');
-assert.equal(roZH.skills['5338'],'全面保护');
-assert.equal(roZH.skills['5405'],'午夜警戒');
+assert.equal(roZH.skills['5338'],'全体化学保护');
+assert.equal(roZH.skills['5405'],'夜里的警惕');
 assert.equal(roZH.maps['harboro2'],'地下水道');
 assert.equal(roZH.maps['lasa_in01'],'拉萨尼亚室内');
 assert.equal(roZH.items['1191'],'海鹰召唤者');
