@@ -242,3 +242,59 @@ prontera,142,179,6	shop	箭矢属性#ro	4_M_BARBER,12114:5000,12115:5000,12116:5
 
 // 精炼矿石商：一/二级武器强化金属、铝、神之金属
 prontera,142,176,6	shop	精炼矿石#ro	4_M_DWARF,1010:-1,1011:-1,984:15000,985:15000
+
+// ---------------------------------------------------------------------------
+// 6. 四转导师（旧版 Job Master 对转生三转无法判定四转，这里直接按职业映射）
+// ---------------------------------------------------------------------------
+prontera,153,185,4	script	四转导师#ro	4_F_VALKYRIE,{
+	mes "[四转导师]";
+	mes "我可以指引三转职业突破到四转。";
+	if (BaseLevel < 200 || JobLevel < 70) {
+		mes "四转需要基本等级 200、职业等级 70。";
+		mes "你现在是基本等级 " + BaseLevel + "、职业等级 " + JobLevel + "。";
+		close;
+	}
+	if (ismounting()) {
+		mes "请先解除坐骑后再来找我。";
+		close;
+	}
+	.@next = 0;
+	switch (Class) {
+		case 4054: case 4060: case 4080: case 4081: .@next = 4252; break;
+		case 4056: case 4062: case 4084: case 4085: .@next = 4257; break;
+		case 4055: case 4061: .@next = 4255; break;
+		case 4057: case 4063: .@next = 4256; break;
+		case 4058: case 4064: .@next = 4253; break;
+		case 4059: case 4065: .@next = 4254; break;
+		case 4066: case 4073: .@next = 4258; break;
+		case 4067: case 4074: .@next = 4261; break;
+		case 4068: case 4075: .@next = 4263; break;
+		case 4069: case 4076: .@next = 4264; break;
+		case 4070: case 4077: .@next = 4262; break;
+		case 4071: case 4078: .@next = 4259; break;
+		case 4072: case 4079: .@next = 4260; break;
+		case 4080: case 4081: .@next = 4252; break;
+		case 4082: case 4083: .@next = 4258; break;
+		case 4084: case 4085: .@next = 4257; break;
+		case 4086: case 4087: .@next = 4253; break;
+		case 4239: .@next = 4302; break;
+		case 4240: .@next = 4303; break;
+		case 4211: .@next = 4304; break;
+		case 4212: .@next = 4305; break;
+		case 4215: .@next = 4306; break;
+		case 4190: .@next = 4307; break;
+		case 4218: if (JobLevel < 60) { mes "召唤师转职需要职业等级 60。"; close; } .@next = 4308; break;
+	}
+	if (Class >= 4252 && Class <= 4264) { mes "你已经是四转职业了。"; close; }
+	if (Class == 4302 || Class == 4303 || Class == 4304 || Class == 4305 || Class == 4306 || Class == 4307 || Class == 4308) { mes "你已经是四转职业了。"; close; }
+	if (.@next == 0) {
+		mes "你的职业目前没有可用的四转方向。";
+		close;
+	}
+	mes "确认要转职为四转职业吗？转职后保留现有技能点。";
+	if (select("确认转职:再考虑一下") != 1) close;
+	jobchange .@next;
+	mes "转职完成！";
+	mes "技能栏里已经可以查看四转技能了。";
+	close;
+}
