@@ -198,6 +198,13 @@ def build(install=False):
         previous=[(p,p.read_bytes()) for p,_ in changes]
         try:
             for target,body in changes: atomic(target,body)
+            api_html=WORLD/'runtime'/BUNDLE.parent/'api.html'
+            if api_html.is_file():
+                html=api_html.read_text(encoding='utf-8')
+                ver=hashlib.sha256(bundle).hexdigest()[:12]
+                html=re.sub(r"import\('./' \+ scriptFile(?:\?v=[0-9a-f]+)?\)",
+                            f"import('./' + scriptFile + '?v={ver}')", html)
+                atomic(api_html, html.encode())
             swap_directory(dest,WORLD/'state/mods/ro-zh-cn')
         except BaseException:
             for target,body in previous: atomic(target,body)
