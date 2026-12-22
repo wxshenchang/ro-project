@@ -1,0 +1,28 @@
+#!/bin/bash
+# Allow Chinese character names after boot. The packaged app rewrites
+# conf/import/char_conf.txt from its own template on every start, so the
+# restriction in the image's conf/char_athena.conf is patched in the running
+# char container and the container is restarted once.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export RAGNAROK_OFFLINE_HOME="$root/runtime/world"
+export RAGNAROKMAC_STATE="$RAGNAROK_OFFLINE_HOME/state"
+export NEBULA_HOME="$RAGNAROK_OFFLINE_HOME/nebula"
+export PATH="$RAGNAROK_OFFLINE_HOME/runtime/bin:$PATH"
+export NEBULA_BIN="$RAGNAROK_OFFLINE_HOME/runtime/bin/nebula"
+export RAGNAROKMAC_DOCKER="$RAGNAROK_OFFLINE_HOME/runtime/bin/docker-slim"
+cd "$RAGNAROK_OFFLINE_HOME/runtime"
+
+for _ in {1..30}; do
+    if ./bin/docker-slim exec ragnarok-char sh -c 'grep -q "^char_name_option: 0" /rathena/conf/char_athena.conf'; then
+        exit 0
+    fi
+    if ./bin/docker-slim exec ragnarok-char sh -c 'true' 2>/dev/null; then
+        ./bin/docker-slim exec ragnarok-char sh -c 'sed -i "s/^char_name_option: .*/char_name_option: 0/" /rathena/conf/char_athena.conf'
+        ./bin/docker-slim restart ragnarok-char >/dev/null
+        exit 0
+    fi
+    sleep 1
+done
+echo "char-name-zh: ragnarok-char not ready; skipped" >&2
+exit 0

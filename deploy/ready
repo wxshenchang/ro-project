@@ -10,9 +10,11 @@ for _ in {1..90}; do
         if [[ "$mode" == backend ]]; then
             echo "No game archive configured. Starting the local database and rAthena only."
             ./tools/stack up --ram 4096
+            ./deploy/char-name-zh || true
         else
             for _ in {1..360}; do
                 if curl --noproxy '*' -fsS --max-time 2 -o /dev/null http://127.0.0.1:3338/api/health 2>/dev/null; then
+                    ./deploy/char-name-zh || true
                     exit 0
                 fi
                 sleep 2

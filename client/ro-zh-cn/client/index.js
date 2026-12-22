@@ -570,6 +570,21 @@ export default function initialize(parameters, api) {
         states.set(host, state);
         if (root.querySelector("#WinLogin")) localizeLogin(root);
         if (/^Char(Create|Select)/i.test(name)) labelCharacterControls(root,state);
+        if (/^CharCreate/i.test(name)) {
+            const nameInput = root.querySelector('#char_name');
+            if (nameInput) {
+                nameInput.title = '中文最多 7 个字，英文/数字最多 23 个字符';
+                const clampName = () => {
+                    const enc = new TextEncoder();
+                    let v = Array.from(nameInput.value);
+                    while (v.length && enc.encode(v.join('')).length > 23) v.pop();
+                    const out = v.join('');
+                    if (out !== nameInput.value) nameInput.value = out;
+                };
+                nameInput.addEventListener('input', clampName);
+                state.listeners.push(() => nameInput.removeEventListener('input', clampName));
+            }
+        }
 
         if (/^Quest|^CashShopIcon/.test(name)) {
             const style = document.createElement('style');
