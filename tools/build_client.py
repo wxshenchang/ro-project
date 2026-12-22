@@ -36,6 +36,13 @@ def catalogs():
         for k,v in read(extra_items_path).items():
             if k not in data['items'] and isinstance(v,str) and v.strip():
                 data['items'][k]=v
+    item_names={}
+    src_items=read(LOC/'sources.json').get('items',{})
+    for iid,zh in data['items'].items():
+        en=src_items.get(iid)
+        if isinstance(en,str) and en and en not in item_names:
+            item_names[en]=zh
+    data['itemNames']=item_names
     for group in ('quests','nameplates'):
         data[group]=read(LOC/(group+'.json'))
     for key,entry in data['quests'].items():
@@ -78,7 +85,7 @@ def patch(source,data):
     replacements={
         'static getQuestInfo(a){return QuestInfo[a]||':'static getQuestInfo(a){return roQuest(a,QuestInfo[a])||',
         'this.name.split("#")[0];Ge[1]="";':
-        'this.name.split("#")[0];if(a===this.STYLE.NPC&&Object.hasOwn(roZH.nameplates,Ge[0]))Ge[0]=roZH.nameplates[Ge[0]];Ge[1]="";',
+        'this.name.split("#")[0];if(a===this.STYLE.NPC)Ge[0]=roNpcName(Ge[0]);Ge[1]="";',
         'let ll=" ea";if(el.Options':'let ll=" 个";if(el.Options',
         'let el=" ea";if((tl.type':'let el=" 个";if((tl.type',
         'll=" Quantity";const il=ul.getRoot()':'ll=" 件";const il=ul.getRoot()',
@@ -98,7 +105,7 @@ def patch(source,data):
         'al.addEventListener("click",()=>{const n=sl.querySelector(".name");if(n)n.click()})',
         'static getSkillName(a){return ':'static getSkillName(a){if(roZH.skills[a])return roZH.skills[a];return ',
         '<td class="selectable type"><div class="consume">Passive</div></td>':
-        '<td class="selectable type"><div class="consume">${(roZH.skillTypes&&Object.hasOwn(roZH.skillTypes,a))?(roZH.skillTypes[a]?\'主动\':\'被动\'):\'\'}</div></td>',
+        '<td class="selectable type"><div class="consume">${roSkillActive(a)?\'主动\':\'被动\'}</div></td>',
         'static getSkillDescription(a){return ModSkillDescription[a]||SkillDescription[a]||"..."}':
         'static getSkillDescription(a){return ModSkillDescription[a]||(roZH.skillDescs&&roZH.skillDescs[a])||SkillDescription[a]||"..."}',
         'static getMonsterName(a){return ':'static getMonsterName(a){if(roZH.monsters[a])return roZH.monsters[a];return ',

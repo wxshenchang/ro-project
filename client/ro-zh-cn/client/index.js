@@ -606,6 +606,14 @@ export default function initialize(parameters, api) {
             npcBoxStyle.textContent = `
                 /* 将旧式 <font size=N> 拉回正常字号，避免 NpcBox 对话框文字巨大化 */
                 font[size] { font-size: 1em !important; line-height: 1.4 !important; }
+                #NpcBox .btn { position: relative; }
+                #NpcBox .btn.next::after, #NpcBox .btn.close::after {
+                    position: absolute; inset: 1px; display: grid; place-items: center;
+                    background: linear-gradient(#fff,#dedfe4); color: #222; border-radius: 2px;
+                    font: 10px "Microsoft YaHei", sans-serif; pointer-events: none;
+                }
+                #NpcBox .btn.next::after { content: "下一步"; }
+                #NpcBox .btn.close::after { content: "关闭"; }
             `;
             root.append(npcBoxStyle);
             state.styles.add(npcBoxStyle);
@@ -615,16 +623,16 @@ export default function initialize(parameters, api) {
             const npcStoreStyle = document.createElement('style');
             npcStoreStyle.textContent = `
                 /* 商品名称、数量、价格改为弹性行布局，任意位数都不再互相覆盖 */
-                #NpcStore .content .item:has(> .amountStock) {
+                #NpcStore .content .item:has(> .amount:not(:empty)) {
                     display: flex !important; align-items: center !important; gap: 3px;
                     padding-left: 4px !important; padding-right: 16px !important;
                     height: 32px !important; padding-top: 0 !important;
                 }
-                #NpcStore .content .item:has(> .amountStock) > .icon { position: static !important; flex: 0 0 24px; width: 24px !important; height: 24px !important; margin: 0; }
-                #NpcStore .content .item:has(> .amountStock) > .amountStock { position: static !important; flex: 0 0 auto; right: auto !important; text-align: right; }
-                #NpcStore .content .item:has(> .amountStock) > .name { position: static !important; flex: 1 1 auto; min-width: 0; width: auto !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                #NpcStore .content .item:has(> .amountStock) > .price { position: static !important; flex: 0 0 auto; text-align: right; white-space: nowrap; }
-                #NpcStore .content .item:has(> .amountStock) > .unity { position: static !important; flex: 0 0 10px; width: 10px !important; }
+                #NpcStore .content .item:has(> .amount:not(:empty)) > .icon { position: static !important; flex: 0 0 24px; width: 24px !important; height: 24px !important; margin: 0; }
+                #NpcStore .content .item:has(> .amount:not(:empty)) > .amount { position: static !important; flex: 0 0 auto; left: auto !important; right: auto !important; text-align: right; white-space: nowrap; }
+                #NpcStore .content .item:has(> .amount:not(:empty)) > .name { position: static !important; flex: 1 1 auto; min-width: 0; width: auto !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                #NpcStore .content .item:has(> .amount:not(:empty)) > .price { position: static !important; flex: 0 0 auto; text-align: right; white-space: nowrap; }
+                #NpcStore .content .item:has(> .amount:not(:empty)) > .unity { position: static !important; flex: 0 0 10px; width: 10px !important; }
             `;
             root.append(npcStoreStyle);
             state.styles.add(npcStoreStyle);
@@ -644,7 +652,7 @@ export default function initialize(parameters, api) {
         if (/^SkillList/i.test(name)) {
             const skillListStyle = document.createElement('style');
             skillListStyle.textContent = `
-                #SkillListV2 .btn.apply, #SkillListV2 .btn.reset { position: relative; }
+                #SkillListV2 .btn.apply, #SkillListV2 .btn.reset { position: relative; display: block !important; }
                 #SkillListV2 .btn.apply::after, #SkillListV2 .btn.reset::after {
                     content: attr(data-ro-label); position: absolute; inset: 0; display: grid; place-items: center;
                     font: 10px "Microsoft YaHei", sans-serif; color: #1c2b44; pointer-events: none;

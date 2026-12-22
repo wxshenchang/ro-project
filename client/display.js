@@ -7,6 +7,26 @@ function roSkillActive(skill) {
   }
   return Object.hasOwn(tbl, skill) ? tbl[skill] : 0;
 }
+function roItemName(raw) {
+  const t = roZH.itemNames || {};
+  return typeof raw === 'string' && Object.hasOwn(t, raw) ? t[raw] : raw;
+}
+let _roShortNpcNames = null;
+function roNpcName(raw) {
+  const t = roZH.nameplates || {};
+  if (!raw) return raw;
+  if (Object.hasOwn(t, raw)) return t[raw];
+  if (!_roShortNpcNames) {
+    _roShortNpcNames = new Map();
+    for (const k of Object.keys(t)) {
+      if (k.length > 23) {
+        const p = k.slice(0, 23);
+        if (!_roShortNpcNames.has(p)) _roShortNpcNames.set(p, t[k]);
+      }
+    }
+  }
+  return _roShortNpcNames.get(raw) || raw;
+}
 function roLabel(text) {
   return Object.hasOwn(roZH.ui, text) ? roZH.ui[text] : text;
 }
@@ -71,11 +91,20 @@ function roCommonNpcDynamic(text) {
   if ((m = /^A base level of (\d+) is required to turn into (?:a|an) (.+?)\.$/.exec(text))) {
     return `转职为 ${roNpcLookup(m[2]) ?? m[2]} 需要基本等级达到 ${m[1]} 级。`;
   }
+  if (text === 'Level requirement:') return '等级要求：';
+  if ((m = /^(?:\^bb0000(\d+)\^000000 \(\^bb0000Base\^000000\) \/ )?\^00bb00(\d+)\^000000 \(\^00bb00Job\^000000\)$/.exec(text))) {
+    return (m[1] ? `^bb0000${m[1]}^000000 (^bb0000基本^000000) / ` : '') + `^00bb00${m[2]}^000000 (^00bb00职业^000000)`;
+  }
   if ((m = /^Level requirement: \^0055FF(\d+)\^000000 \(\^bb0000Base\^000000\) \/ \^0055FF(\d+)\^000000 \(\^00bb00Job\^000000\)$/.exec(text))) {
     return `等级要求：^0055FF${m[1]}^000000 (^bb0000基本^000000) / ^0055FF${m[2]}^000000 (^00bb00职业^000000)`;
   }
   if ((m = /^You need \^0055FF(\d+)\^000000 more (base|job) levels? to continue\.$/.exec(text))) {
     return `还需要 ^0055FF${m[1]}^000000 级${m[2] === 'base' ? '基本' : '职业'}等级才能继续。`;
+  }
+  if ((m = /^You need (?:\^bb0000(\d+)\^000000 more base levels (?:and )?)?(?:\^00bb00(\d+)\^000000 more job levels )?to continue\.$/.exec(text)) && (m[1] || m[2])) {
+    if (m[1] && m[2]) return `还需要 ^bb0000${m[1]}^000000 级基础等级和 ^00bb00${m[2]}^000000 级职业等级才能继续。`;
+    if (m[1]) return `还需要 ^bb0000${m[1]}^000000 级基础等级才能继续。`;
+    return `还需要 ^00bb00${m[2]}^000000 级职业等级才能继续。`;
   }
   if ((m = /^Please remove your (.+?) before proceeding\.$/.exec(text))) {
     const mount = { Peco: '大嘴鸟', Falcon: '猎鹰', Cart: '手推车', Riding: '坐骑' }[m[1]] || m[1];
@@ -136,7 +165,7 @@ function roNpcTemplateMatch(text) {
       if (!m) continue;
       let out = zh;
       for (let i = 0; i < names.length; i++) {
-        out = out.replace(names[i], () => m[i + 1]);
+        out = out.replace(names[i], () => roItemName(m[i + 1]));
       }
       return out;
     }
