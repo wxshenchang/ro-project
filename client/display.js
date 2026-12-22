@@ -1,4 +1,12 @@
 // Injected in the pinned bundle. No DOM, remote services or player chat access.
+function roSkillActive(skill) {
+  const tbl = roZH.skillTypes || {};
+  if (skill && typeof skill === 'object') {
+    if (Object.hasOwn(tbl, skill.SKID)) return tbl[skill.SKID];
+    return skill.type;
+  }
+  return Object.hasOwn(tbl, skill) ? tbl[skill] : 0;
+}
 function roLabel(text) {
   return Object.hasOwn(roZH.ui, text) ? roZH.ui[text] : text;
 }

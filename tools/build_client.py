@@ -140,6 +140,12 @@ def patch(source,data):
     for old,new in replacements.items():
         if text.count(old)!=1: raise ValueError('补丁锚点变化 '+old)
         text=text.replace(old,new,1)
+    # rAthena's modern SKILLINFO packet has inf=0 for every skill; use the
+    # client skill table (skillTypes) for active/passive styling and labels.
+    text=text.replace('a.type?"active":"passive"','roSkillActive(a)?"active":"passive"')
+    text=text.replace('el?.type?"active":"passive"','roSkillActive(el)?"active":"passive"')
+    text=text.replace('${a.type?`Sp : <span class="spcost">${a.spcost}</span>`:"Passive"}',
+                      '${roSkillActive(a)?`Sp : <span class="spcost">${a.spcost}</span>`:"被动"}')
     return ('const roZH='+json.dumps(data,ensure_ascii=False,separators=(',',':'))+';\n'
             +(ROOT/'client/display.js').read_text()+'\n'+text).encode()
 
